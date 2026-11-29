@@ -192,6 +192,9 @@ export interface OrderDTO {
   customerId: string | null;
   pointsRedeemed: number;
   pointsEarned: number;
+  /** Times an owner / manager changed prices after it was paid. */
+  editCount: number;
+  lastEditedAt: string | null;
   shareToken: string | null;
   trackToken: string | null;
 }

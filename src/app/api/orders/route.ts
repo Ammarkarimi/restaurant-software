@@ -84,6 +84,7 @@ export async function GET(request: NextRequest) {
         total: t.total,
         methods: [...new Set(o.payments.map((p) => p.method))],
         cancelReason: o.cancelReason,
+        editCount: o.editCount,
       };
     });
     return NextResponse.json({ orders: rows, timezone: settings.timezone });

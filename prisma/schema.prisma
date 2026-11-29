@@ -36,6 +36,7 @@ model Restaurant {
   categories           MenuCategory[]
   menuItems            MenuItem[]
   orders               Order[]
+  billEdits            BillEdit[]
   orderItems           OrderItem[]
   payments             Payment[]
   activities           ActivityLog[]
@@ -279,6 +280,8 @@ model Order {
   deliveredAt          DateTime?
   pointsRedeemed       Float        @default(0) // loyalty points used on this bill
   pointsEarned         Float        @default(0) // loyalty points given when it was paid
+  editCount            Int          @default(0) // times an owner / manager changed prices after it was paid (see BillEdit)
+  lastEditedAt         DateTime?
   // Tax rules copied from settings when the order is opened, so later changes
   // to settings never alter this bill.
   taxMode              String       @default("gst")
@@ -317,6 +320,7 @@ model Order {
   customer             Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items                OrderItem[]
   payments             Payment[]
+  billEdits            BillEdit[]
   restaurant           Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, number])
@@ -1068,4 +1072,28 @@ model RateLimit {
   resetAt DateTime
 
   @@index([resetAt])
+}
+
+// A price change an owner / manager made on a bill after it was paid (even after the day was closed).
+// The bill keeps its number; every change is listed in Reports → Bill edits and in the activity history.
+model BillEdit {
+  id           String     @id @default(cuid())
+  restaurantId String
+  orderId      String
+  billNumber   String?
+  businessDate String? // the bill's business day (YYYY-MM-DD)
+  dayClosed    Boolean    @default(false) // that day was already closed when the change was made
+  staffId      String?
+  staffName    String
+  reason       String
+  totalBefore  Float
+  totalAfter   Float
+  changes      String // JSON [{ "name": "Paneer Tikka", "variant": null, "quantity": 1, "before": 280, "after": 250 }]
+  payment      String? // how the difference was put on the payment, e.g. "Cash ₹578 → ₹546"
+  createdAt    DateTime   @default(now())
+  order        Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, createdAt])
+  @@index([orderId])
 }
