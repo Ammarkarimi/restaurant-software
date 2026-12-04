@@ -4,17 +4,11 @@ import { csvResponse, fail, withAdmin } from "@/lib/api";
 import { getSettings } from "@/lib/settings";
 import { addDays, dateFromKey, diffDays, isDateKey, todayKey } from "@/lib/dates";
 import { round2 } from "@/lib/billing";
-
-interface Change {
-  name: string;
-  variant: string | null;
-  quantity: number;
-  before: number;
-  after: number;
-}
+import { CHANGE_LABEL, changeKind, describeChange, type BillChange } from "@/lib/bill-edits";
+import { formatCurrency } from "@/lib/utils";
 
 /**
- * Reports → Bill edits: every price change made on a paid bill in the chosen days (by the day the
+ * Reports → Bill edits: every correction made on a paid bill in the chosen days (by the day the
  * change was made), with who made it, why, what changed and whether that day was already closed.
  * ?format=csv downloads the same list.
  */
@@ -36,7 +30,7 @@ export async function GET(request: NextRequest) {
         take: 5000,
       })
     )
-      .map((e) => ({ ...e, day: todayKey(settings.timezone, e.createdAt), changes: JSON.parse(e.changes) as Change[] }))
+      .map((e) => ({ ...e, day: todayKey(settings.timezone, e.createdAt), changes: JSON.parse(e.changes) as BillChange[] }))
       .filter((e) => e.day >= from && e.day <= to);
 
     const edits = rows.map((e) => ({
@@ -56,7 +50,8 @@ export async function GET(request: NextRequest) {
     }));
 
     if (sp.get("format") === "csv") {
-      const lines: Array<Array<string | number | null>> = [["Edited on", "Bill", "Bill day", "Day was closed", "Edited by", "Dish", "Qty", "Price before", "Price after", "Bill total before", "Bill total after", "Difference", "Payment", "Reason"]];
+      const money = (n: number) => formatCurrency(n, settings.currency);
+      const lines: Array<Array<string | number | null>> = [["Edited on", "Bill", "Bill day", "Day was closed", "Edited by", "Change", "What changed", "Bill total before", "Bill total after", "Difference", "Payment", "Reason"]];
       for (const e of edits) {
         const when = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: settings.timezone }).format(e.editedAt);
         e.changes.forEach((c, i) =>
@@ -66,10 +61,8 @@ export async function GET(request: NextRequest) {
             e.businessDate,
             e.dayClosed ? "Yes" : "No",
             e.editedBy,
-            `${c.name}${c.variant ? ` (${c.variant})` : ""}`,
-            c.quantity,
-            c.before,
-            c.after,
+            CHANGE_LABEL[changeKind(c)],
+            describeChange(c, money),
             i === 0 ? e.totalBefore : null,
             i === 0 ? e.totalAfter : null,
             i === 0 ? e.difference : null,
@@ -89,7 +82,7 @@ export async function GET(request: NextRequest) {
       summary: {
         edits: edits.length,
         bills: new Set(edits.map((e) => e.orderId)).size,
-        dishes: edits.reduce((s, e) => s + e.changes.length, 0),
+        changes: edits.reduce((s, e) => s + e.changes.length, 0),
         netChange: round2(edits.reduce((s, e) => s + e.difference, 0)),
         lowered: round2(edits.filter((e) => e.difference < 0).reduce((s, e) => s + e.difference, 0)),
         raised: round2(edits.filter((e) => e.difference > 0).reduce((s, e) => s + e.difference, 0)),

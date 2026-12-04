@@ -7,6 +7,7 @@ import { Badge, Button, Card, CardContent, CardHeader, Loading } from "@/compone
 import { api } from "@/lib/client";
 import { useApp } from "@/components/app-provider";
 import { cn, formatCurrency, formatDateTime } from "@/lib/utils";
+import { describeChange, type BillChange } from "@/lib/bill-edits";
 
 interface Edit {
   id: string;
@@ -21,11 +22,11 @@ interface Edit {
   totalAfter: number;
   difference: number;
   payment: string | null;
-  changes: Array<{ name: string; variant: string | null; quantity: number; before: number; after: number }>;
+  changes: BillChange[];
 }
 
 interface Response {
-  summary: { edits: number; bills: number; dishes: number; netChange: number; lowered: number; raised: number; afterDayClose: number; byPerson: Array<{ name: string; count: number }> };
+  summary: { edits: number; bills: number; changes: number; netChange: number; lowered: number; raised: number; afterDayClose: number; byPerson: Array<{ name: string; count: number }> };
   edits: Edit[];
 }
 
@@ -56,7 +57,7 @@ export function BillEditsCard({ from, to }: { from: string; to: string }) {
     <Card>
       <CardHeader
         title="Bill edits"
-        description="Prices changed on bills after they were paid (by the day the change was made)"
+        description="Paid bills that were corrected — dishes, quantities, prices or discount (by the day the change was made)"
         action={
           <a href={`/api/reports/bill-edits?from=${from}&to=${to}&format=csv`}>
             <Button size="sm" variant="outline">
@@ -75,7 +76,7 @@ export function BillEditsCard({ from, to }: { from: string; to: string }) {
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat label="Changes made" value={String(s.edits)} hint={`${s.bills} bill${s.bills === 1 ? "" : "s"}, ${s.dishes} dish price${s.dishes === 1 ? "" : "s"}`} />
+              <Stat label="Bill edits" value={String(s.edits)} hint={`${s.bills} bill${s.bills === 1 ? "" : "s"}, ${s.changes} change${s.changes === 1 ? "" : "s"} in all`} />
               <Stat label="Sales changed by" value={signed(s.netChange)} hint={`${signed(s.lowered)} lowered · ${signed(s.raised)} raised`} tone={s.netChange < 0 ? "bad" : undefined} />
               <Stat label="After the day was closed" value={String(s.afterDayClose)} tone={s.afterDayClose ? "warn" : undefined} />
               <Stat label="Made by" value={s.byPerson.map((p) => `${p.name} (${p.count})`).join(", ")} small />
@@ -98,10 +99,7 @@ export function BillEditsCard({ from, to }: { from: string; to: string }) {
                   </div>
                   <ul className="mt-1 text-sm text-slate-700">
                     {e.changes.map((c, i) => (
-                      <li key={i}>
-                        {c.name}
-                        {c.variant ? ` (${c.variant})` : ""} × {c.quantity}: {formatCurrency(c.before)} → <b>{formatCurrency(c.after)}</b>
-                      </li>
+                      <li key={i}>• {describeChange(c, formatCurrency)}</li>
                     ))}
                   </ul>
                   <p className="mt-1 text-sm text-slate-500">

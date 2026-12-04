@@ -45,7 +45,7 @@ import {
 } from "@/components/pos/pos-dialogs";
 import { api, whatsappLink } from "@/lib/client";
 import { setCarriedOrder } from "@/lib/offline-client";
-import { EditPricesDialog } from "@/components/pos/edit-prices-dialog";
+import { EditBillDialog } from "@/components/pos/edit-bill-dialog";
 import { normalizePhone } from "@/lib/phone";
 import { calculateBill } from "@/lib/billing";
 import { addonText, addonsTotal, groupsForItem, parseVariants, type ChosenAddon } from "@/lib/menu";
@@ -84,7 +84,7 @@ type Dialog =
   | { kind: "transfer"; tables: TransferTable[] }
   | { kind: "pay" }
   | { kind: "repay" }
-  | { kind: "editPrices" }
+  | { kind: "editBill" }
   | { kind: "service" }
   | { kind: "more" }
   | { kind: "rider" }
@@ -1098,7 +1098,7 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
             {order.billNumber && <> · Bill <b>{order.billNumber}</b></>}
             {order.editCount > 0 && (
               <span className="mt-1 flex items-center gap-1 font-semibold text-amber-800">
-                <PencilLine className="h-4 w-4" /> Prices edited after payment{order.editCount > 1 ? ` (${order.editCount} times)` : ""}
+                <PencilLine className="h-4 w-4" /> Bill edited after payment{order.editCount > 1 ? ` (${order.editCount} times)` : ""}
               </span>
             )}
           </div>
@@ -1354,14 +1354,17 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
           }}
         />
       )}
-      {dialog?.kind === "editPrices" && order && (
-        <EditPricesDialog
+      {dialog?.kind === "editBill" && order && (
+        <EditBillDialog
           billNumber={order.billNumber}
           items={activeItems}
+          menu={allItems}
+          discount={order.totals.discount}
+          discountEditable={!order.offerId && !order.pointsRedeemed}
           total={order.totals.total}
           onClose={() => setDialog(null)}
           onSave={async (body) => {
-            const r = await api<{ order: OrderDTO; totalBefore: number; totalAfter: number; dayClosed: boolean }>(`/api/orders/${order.id}/edit-prices`, { method: "POST", body });
+            const r = await api<{ order: OrderDTO; totalBefore: number; totalAfter: number; dayClosed: boolean }>(`/api/orders/${order.id}/edit`, { method: "POST", body });
             setOrder(r.order);
             setDialog(null);
             toast(
@@ -1457,8 +1460,8 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
               </Button>
             )}
             {order?.status === "settled" && isAdmin && !order.complimentary && order.source !== "zomato" && order.source !== "swiggy" && !order.payments.some((p) => p.method === "account" || p.method === "gift_card") && activeItems.length > 0 && (
-              <Button variant="outline" className="justify-start" onClick={() => setDialog({ kind: "editPrices" })}>
-                <PencilLine className="h-4 w-4" /> Edit prices on this paid bill
+              <Button variant="outline" className="justify-start" onClick={() => setDialog({ kind: "editBill" })}>
+                <PencilLine className="h-4 w-4" /> Edit this paid bill
               </Button>
             )}
             <label className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-4 py-2.5 text-sm">

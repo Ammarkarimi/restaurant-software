@@ -40,7 +40,7 @@ const STEPS: Array<{ title: string; who?: string; points: string[] }> = [
       "Press “Take payment”: choose Cash, UPI or Card, or “Split payment” for part cash, part UPI. For cash, type what the guest gave you to see the change. “Pay later” puts the bill on the customer's account.",
       "After payment the table is free again. Press “WhatsApp bill” to send the guest their bill as a link — no paper needed. The link also asks the guest to rate their visit.",
       "More actions (⋯) → “Complimentary (on the house)” for the owner's guests or a food complaint, and “Change payment mode” when a paid bill was marked cash instead of UPI. Both are kept in the activity history.",
-      "Owner / manager only: open a paid bill (Bills → the bill) → ⋯ → “Edit prices on this paid bill”, even after the day is closed. Type the new prices and the reason. The bill keeps its number, the difference goes on the payment (cash first), and every change — who, when, what and why — is in Activity and in Reports → Bill edits (with a CSV download). Bills that were changed show “Edited” in Bills.",
+      "Wrong bill made by mistake? Owner / manager only: open the paid bill (Bills → the bill) → ⋯ → “Edit this paid bill”, even after the day is closed. Change a quantity or price, take a dish off, add a dish that was missed, or change the discount, and write the reason. The bill keeps its number, the difference goes on the payment (cash first) and stock follows the dishes. Every change — who, when, what and why — is in Activity and in Reports → Bill edits (with a CSV download), and the bill shows “Edited” in Bills. A closed day's cash count stays as it was counted.",
     ],
   },
   {
