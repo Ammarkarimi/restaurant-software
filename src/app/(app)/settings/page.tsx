@@ -31,6 +31,7 @@ function RestaurantTab({ settings, onSaved }: { settings: SettingsDTO; onSaved: 
     "legalName",
     "address",
     "city",
+    "pincode",
     "phone",
     "email",
     "gstin",
@@ -55,6 +56,9 @@ function RestaurantTab({ settings, onSaved }: { settings: SettingsDTO; onSaved: 
           </Field>
           <Field label="City" optional>
             <Input {...text("city")} />
+          </Field>
+          <Field label="PIN code" optional hint="Needed on GST e-invoices">
+            <Input inputMode="numeric" maxLength={6} {...text("pincode")} />
           </Field>
           <Field label="Phone" optional>
             <Input type="tel" {...text("phone")} />

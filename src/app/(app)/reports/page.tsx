@@ -6,6 +6,7 @@ import { AccountingCard } from "./accounting-card";
 import { ProfitCards } from "./profit-card";
 import { BillEditsCard } from "./bill-edits-card";
 import { CreditNotesCard } from "./credit-notes-card";
+import { EInvoicesCard } from "./einvoices-card";
 import { Ban, Bike, Download, Gift, IndianRupee, Percent, ReceiptText, Star, Users } from "lucide-react";
 import dynamic from "next/dynamic";
 import { Button, Card, CardContent, CardHeader, EmptyState, Input, Loading, PageHeader, StatCard, Tip } from "@/components/ui";
@@ -404,6 +405,8 @@ export default function ReportsPage() {
               <BillEditsCard from={from} to={to} />
 
               <CreditNotesCard from={from} to={to} />
+
+              <EInvoicesCard from={from} to={to} />
 
               <div className="grid gap-6 lg:grid-cols-2">
                 <Card>

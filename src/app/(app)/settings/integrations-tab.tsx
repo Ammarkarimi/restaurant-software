@@ -7,6 +7,7 @@ import { Badge, Button, Card, CardContent, CardHeader, Field, Input, Tip, Toggle
 import { useApp } from "@/components/app-provider";
 import { api } from "@/lib/client";
 import type { SettingsDTO } from "@/lib/types";
+import { EInvoiceCard } from "./einvoice-card";
 
 function CopyBox({ value, label }: { value: string; label: string }) {
   const { toast } = useApp();
@@ -163,6 +164,7 @@ export function IntegrationsTab({ settings, onSaved }: { settings: SettingsDTO; 
           </p>
         </CardContent>
       </Card>
+      <EInvoiceCard settings={settings} onSaved={onSaved} />
     </div>
   );
 }

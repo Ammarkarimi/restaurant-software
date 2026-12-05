@@ -8,6 +8,8 @@ import { pageCss } from "@/components/bill-view";
 import { CreditNoteView } from "@/components/credit-note-view";
 import { PrintButton } from "@/components/print-button";
 import { formatCurrency } from "@/lib/utils";
+import { printedIrn } from "@/lib/einvoice-server";
+import QRCode from "qrcode";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Credit note" };
@@ -24,10 +26,12 @@ export default async function PrintCreditNotePage({ params, searchParams }: Prop
   const data = await runForRestaurant(session.restaurantId, async () => ({
     settings: await getSettings(),
     note: await prisma.creditNote.findFirst({ where: { id } }),
+    irn: await printedIrn({ creditNoteId: id }),
   }));
   if (!data.note) notFound();
   const { settings, note } = data;
   const template = parseBillTemplate(settings.billTemplate);
+  const qr = data.irn?.signedQr ? await QRCode.toDataURL(data.irn.signedQr, { margin: 1, width: 360, errorCorrectionLevel: "L" }) : null;
   return (
     <div className="min-h-screen bg-slate-100 print:bg-white">
       <style>{pageCss(template)}</style>
@@ -35,7 +39,8 @@ export default async function PrintCreditNotePage({ params, searchParams }: Prop
       <div className="py-6 print:py-0">
         <div className="mx-auto w-fit bg-white p-4 shadow print:p-0 print:shadow-none">
           <CreditNoteView
-            note={{ ...note, lines: JSON.parse(note.lines), taxLines: JSON.parse(note.taxLines) }}
+            note={{ ...note, lines: JSON.parse(note.lines), taxLines: JSON.parse(note.taxLines), irn: data.irn?.irn, ackNo: data.irn?.ackNo, ackDate: data.irn?.ackDate }}
+            qrDataUrl={qr}
             template={template}
             profile={settings}
             timezone={settings.timezone}

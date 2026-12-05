@@ -8,6 +8,7 @@ import { parseBillTemplate } from "@/lib/bill-template";
 import { orderInclude } from "@/lib/orders";
 import { billDataFor } from "@/lib/bill-data";
 import { BillView, pageCss, upiLink } from "@/components/bill-view";
+import { printedIrn } from "@/lib/einvoice-server";
 import { PrintButton } from "@/components/print-button";
 
 export const dynamic = "force-dynamic";
@@ -23,11 +24,12 @@ export default async function PrintBillPage({ params, searchParams }: Props) {
   const { auto } = await searchParams;
 
   const data = await runForRestaurant(session.restaurantId, async () => {
-    const [settings, order] = await Promise.all([getSettings(), prisma.order.findFirst({ where: { id }, include: orderInclude })]);
-    return { settings, order };
+    const [settings, order, irn] = await Promise.all([getSettings(), prisma.order.findFirst({ where: { id }, include: orderInclude }), printedIrn({ orderId: id })]);
+    return { settings, order, irn };
   });
   if (!data.order) notFound();
   const { settings, order } = data;
+  const einvoice = data.irn ? { ...data.irn, qrDataUrl: data.irn.signedQr ? await QRCode.toDataURL(data.irn.signedQr, { margin: 1, width: 360, errorCorrectionLevel: "L" }) : null } : null;
   const template = parseBillTemplate(settings.billTemplate);
   const bill = billDataFor(order, settings.currency);
   const due = Math.round((bill.totals.total - bill.payments.reduce((s, p) => s + p.amount, 0)) * 100) / 100;
@@ -54,7 +56,7 @@ export default async function PrintBillPage({ params, searchParams }: Props) {
       )}
       <div className="py-6 print:py-0">
         <div className="mx-auto w-fit bg-white p-4 shadow print:p-0 print:shadow-none">
-          <BillView template={template} profile={settings} bill={bill} logoUrl={logoUrl(settings)} qrDataUrl={qr} upiId={settings.upiId} timezone={settings.timezone} />
+          <BillView template={template} profile={settings} bill={bill} logoUrl={logoUrl(settings)} qrDataUrl={qr} upiId={settings.upiId} timezone={settings.timezone} einvoice={einvoice} />
         </div>
       </div>
     </div>

@@ -227,6 +227,7 @@ export interface SettingsDTO {
   phone: string | null;
   email: string | null;
   gstin: string | null;
+  pincode: string | null;
   fssai: string | null;
   currency: string;
   timezone: string;
@@ -267,6 +268,14 @@ export interface SettingsDTO {
   dailyReportSentFor: string | null;
   razorpayKeyId: string | null;
   razorpayConnected: boolean;
+  einvoiceEnabled: boolean;
+  einvoiceMode: string;
+  einvoiceApiUrl: string | null;
+  einvoiceClientId: string | null;
+  einvoiceUsername: string | null;
+  einvoicePublicKey: string | null;
+  einvoiceSecretsSet: boolean;
+  einvoiceSignedIn: boolean;
   razorpayWebhookSet: boolean;
   aggregatorEnabled: boolean;
   aggregatorAutoAccept: boolean;

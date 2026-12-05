@@ -98,10 +98,19 @@ const schema = z
     aggregatorAutoAccept: z.boolean(),
     urbanpiperUser: z.string().trim().max(100).nullable(),
     urbanpiperApiKey: z.string().trim().max(200).nullable(),
+    pincode: z.string().trim().regex(/^$|^\d{6}$/, "PIN code has 6 digits").nullable(),
+    einvoiceEnabled: z.boolean(),
+    einvoiceMode: z.enum(["manual", "api"]),
+    einvoiceApiUrl: z.string().trim().max(200).regex(/^$|^https:\/\/[\w.-]+(:\d+)?(\/[\w./-]*)?$/, "The API address starts with https://").nullable(),
+    einvoiceClientId: z.string().trim().max(100).nullable(),
+    einvoiceClientSecret: z.string().trim().max(200).nullable(),
+    einvoiceUsername: z.string().trim().max(100).nullable(),
+    einvoicePassword: z.string().max(200).nullable(),
+    einvoicePublicKey: z.string().trim().max(5000).nullable(),
   })
   .partial();
 
-const NULLABLE = new Set(["legalName", "address", "city", "phone", "email", "gstin", "fssai", "upiId", "googleReviewUrl", "alertPhone", "alertEmail", "razorpayKeyId", "razorpayKeySecret", "razorpayWebhookSecret", "urbanpiperUser", "urbanpiperApiKey"]);
+const NULLABLE = new Set(["legalName", "address", "city", "phone", "email", "gstin", "fssai", "upiId", "googleReviewUrl", "alertPhone", "alertEmail", "razorpayKeyId", "razorpayKeySecret", "razorpayWebhookSecret", "urbanpiperUser", "urbanpiperApiKey", "pincode", "einvoiceApiUrl", "einvoiceClientId", "einvoiceClientSecret", "einvoiceUsername", "einvoicePassword", "einvoicePublicKey"]);
 
 export async function PATCH(request: NextRequest) {
   return withAdmin(async (user) => {
@@ -126,6 +135,8 @@ export async function PATCH(request: NextRequest) {
         ...(rest.alertRules && { alertRules: JSON.stringify({ ...parseAlertRules(current.alertRules), ...JSON.parse(rest.alertRules) }) }),
         // Zomato / Swiggy: the secret webhook address is made the first time it is switched on.
         ...(rest.aggregatorEnabled && !current.aggregatorToken && { aggregatorToken: randomBytes(18).toString("base64url") }),
+        // New e-invoice API details: sign in again next time.
+        ...((rest.einvoiceApiUrl !== undefined || rest.einvoiceClientId !== undefined || rest.einvoiceClientSecret !== undefined || rest.einvoiceUsername !== undefined || rest.einvoicePassword !== undefined || rest.einvoicePublicKey !== undefined) && { einvoiceToken: null, einvoiceSek: null, einvoiceTokenExpiry: null }),
       },
     });
     const keys = Object.keys(rest);

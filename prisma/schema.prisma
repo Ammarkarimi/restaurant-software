@@ -38,6 +38,7 @@ model Restaurant {
   menuItems            MenuItem[]
   orders               Order[]
   billEdits            BillEdit[]
+  einvoices            EInvoice[]
   creditNotes          CreditNote[]
   orderItems           OrderItem[]
   payments             Payment[]
@@ -136,6 +137,7 @@ model RestaurantSettings {
   phone                 String?
   email                 String?
   gstin                 String?
+  pincode               String? // 6-digit PIN code (needed on e-invoices)
   fssai                 String? // food licence number, printed on bills in India
   currency              String     @default("INR")
   timezone              String     @default("Asia/Kolkata")
@@ -185,6 +187,19 @@ model RestaurantSettings {
   displayOrderId        String?
   displayAt             DateTime?
   updatedAt             DateTime   @updatedAt
+  // GST e-invoicing (IRN) for bills to registered businesses. manual = JSON upload on the e-invoice portal;
+  // api = straight to the IRP with the restaurant's own e-invoice API registration.
+  einvoiceEnabled       Boolean    @default(false)
+  einvoiceMode          String     @default("manual")
+  einvoiceApiUrl        String?
+  einvoiceClientId      String?
+  einvoiceClientSecret  String? // secret: never sent to the browser
+  einvoiceUsername      String?
+  einvoicePassword      String? // secret: never sent to the browser
+  einvoicePublicKey     String? // the IRP's public key (PEM), from the API portal
+  einvoiceToken         String? // secret: the IRP sign-in, reused until it expires
+  einvoiceSek           String? // secret
+  einvoiceTokenExpiry   DateTime?
   restaurant            Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 }
 
@@ -326,6 +341,7 @@ model Order {
   payments             Payment[]
   billEdits            BillEdit[]
   creditNotes          CreditNote[]
+  einvoices            EInvoice[]
   restaurant           Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, number])
@@ -1133,9 +1149,39 @@ model CreditNote {
   staffName     String
   createdAt     DateTime   @default(now())
   order         Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  einvoices     EInvoice[]
   restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, number])
   @@index([restaurantId, businessDate])
   @@index([orderId])
+}
+
+// A GST e-invoice (IRN) for a B2B bill (INV) or a credit note to a business (CRN).
+model EInvoice {
+  id           String      @id @default(cuid())
+  restaurantId String
+  docType      String // INV, CRN
+  docNumber    String
+  docDate      String // YYYY-MM-DD
+  orderId      String?
+  creditNoteId String?
+  status       String      @default("pending") // pending, generated, failed, cancelled
+  irn          String?
+  ackNo        String?
+  ackDate      String?
+  signedQr     String? // the IRP's signed QR code (a JWT), printed as a QR image
+  buyer        String      @default("{}") // JSON: legalName, address, city, pin
+  error        String?
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  order        Order?      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  creditNote   CreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, docType, docNumber])
+  @@index([orderId])
+  @@index([creditNoteId])
 }

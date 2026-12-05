@@ -47,6 +47,7 @@ import { api, whatsappLink } from "@/lib/client";
 import { setCarriedOrder } from "@/lib/offline-client";
 import { EditBillDialog } from "@/components/pos/edit-bill-dialog";
 import { CreditNoteDialog, CreditNotesList } from "@/components/pos/credit-note-dialog";
+import { EInvoiceDialog } from "@/components/pos/einvoice-dialog";
 import { normalizePhone } from "@/lib/phone";
 import { calculateBill } from "@/lib/billing";
 import { addonText, addonsTotal, groupsForItem, parseVariants, type ChosenAddon } from "@/lib/menu";
@@ -88,6 +89,7 @@ type Dialog =
   | { kind: "repay" }
   | { kind: "editBill" }
   | { kind: "creditNote" }
+  | { kind: "einvoice" }
   | { kind: "service" }
   | { kind: "more" }
   | { kind: "rider" }
@@ -1363,6 +1365,7 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
           }}
         />
       )}
+      {dialog?.kind === "einvoice" && order && <EInvoiceDialog orderId={order.id} onClose={() => setDialog(null)} />}
       {dialog?.kind === "creditNote" && order && (
         <CreditNoteDialog
           order={order}
@@ -1483,6 +1486,11 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
             {order?.status === "settled" && can(user, "changePayment") && order.payments.length > 0 && !order.payments.some((p) => p.method === "account") && (
               <Button variant="outline" className="justify-start" onClick={() => setDialog({ kind: "repay" })}>
                 <Wallet className="h-4 w-4" /> Change payment mode
+              </Button>
+            )}
+            {order?.status === "settled" && isAdmin && settings.einvoiceEnabled && /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test((order.customerGstin ?? "").toUpperCase()) && (
+              <Button variant="outline" className="justify-start" onClick={() => setDialog({ kind: "einvoice" })}>
+                <ReceiptText className="h-4 w-4" /> E-invoice (IRN)
               </Button>
             )}
             {order?.status === "settled" && isAdmin && !order.complimentary && order.creditedTotal < order.totals.total - 0.005 && (

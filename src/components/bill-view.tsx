@@ -82,6 +82,7 @@ export function BillView({
   qrDataUrl,
   upiId,
   timezone,
+  einvoice,
 }: {
   template: BillTemplate;
   profile: BillProfile;
@@ -90,6 +91,8 @@ export function BillView({
   qrDataUrl: string | null;
   upiId?: string | null;
   timezone: string;
+  /** GST e-invoice: the IRN, its acknowledgement and the signed QR code (as an image). */
+  einvoice?: { irn: string; ackNo: string | null; ackDate: string | null; qrDataUrl: string | null } | null;
 }) {
   const paper = paperSpec(t);
   const a4 = paper.layout === "page";
@@ -373,6 +376,22 @@ export function BillView({
           <img src={qrDataUrl!} alt="UPI QR code" style={{ width: a4 ? "110px" : paper.narrow ? "28mm" : "36mm" }} />
           {t.upiQrText && <p className="text-center">{t.upiQrText}</p>}
           {upiId && <p className="text-center opacity-75">{upiId}</p>}
+        </div>
+      )}
+      {einvoice && (
+        <div className={cn("mt-2 flex flex-col items-center gap-1", a4 && "items-start")} style={{ fontSize: "0.85em" }}>
+          <p className="font-semibold">E-invoice</p>
+          <p className="break-all text-center">IRN: {einvoice.irn}</p>
+          {einvoice.ackNo && (
+            <p className="text-center">
+              Ack No: {einvoice.ackNo}
+              {einvoice.ackDate ? ` · ${einvoice.ackDate}` : ""}
+            </p>
+          )}
+          {einvoice.qrDataUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={einvoice.qrDataUrl} alt="E-invoice QR code" style={{ width: a4 ? "120px" : paper.narrow ? "30mm" : "38mm" }} />
+          )}
         </div>
       )}
       {(t.footerText || t.showPoweredBy) && <div className={cn(a4 ? "mt-6 border-t border-slate-200 pt-3" : cn("my-1.5", rule))} />}

@@ -21,13 +21,16 @@ export type SettingsRecord = Awaited<ReturnType<typeof getSettings>>;
 /** Settings as sent to the browser: the bill template is parsed and the logo becomes a URL. */
 export function publicSettings(s: SettingsRecord, opts: { admin?: boolean } = {}) {
   // Keys for Razorpay / UrbanPiper never leave the server; the screens only learn whether they are set.
-  const { billTemplate, logoPath, razorpayKeySecret, razorpayWebhookSecret, urbanpiperApiKey, aggregatorToken, alertRules, ...rest } = s;
+  const { billTemplate, logoPath, razorpayKeySecret, razorpayWebhookSecret, urbanpiperApiKey, aggregatorToken, alertRules, einvoiceClientSecret, einvoicePassword, einvoiceToken, einvoiceSek, einvoiceTokenExpiry, ...rest } = s;
   return {
     ...rest,
     alertRules: parseAlertRules(alertRules),
     razorpayConnected: Boolean(s.razorpayKeyId && razorpayKeySecret),
     razorpayWebhookSet: Boolean(razorpayWebhookSecret),
     urbanpiperConnected: Boolean(s.urbanpiperUser && urbanpiperApiKey),
+    // E-invoice API sign-in: only whether it is filled in.
+    einvoiceSecretsSet: Boolean(einvoiceClientSecret && einvoicePassword),
+    einvoiceSignedIn: Boolean(einvoiceToken && einvoiceSek && einvoiceTokenExpiry && einvoiceTokenExpiry > new Date()),
     // The webhook address holds a secret: only owners / managers see it.
     aggregatorWebhookPath: aggregatorToken && opts.admin ? `/api/public/aggregator/${aggregatorToken}` : null,
     billTemplate: parseBillTemplate(billTemplate),
