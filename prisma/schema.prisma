@@ -233,6 +233,7 @@ model MenuItem {
   taxRate          Float? // null = the restaurant's default rate
   /// Price already includes tax (a fixed-price thali), even when the rest of the menu adds tax on top.
   priceIncludesTax Boolean      @default(false)
+  taxKind          String       @default("gst") // gst, or vat for liquor (state VAT, outside GST)
   available        Boolean      @default(true) // false = sold out today
   addonGroupIds    String       @default("[]") // JSON ids of the add-on groups offered with it, in order
   imagePath        String? // photo shown on the QR menu
@@ -347,6 +348,7 @@ model OrderItem {
   taxRate       Float      @default(0)
   /// The dish's price included tax when it was ordered (kept so later menu changes don't change old bills).
   taxIncluded   Boolean    @default(false)
+  taxKind       String     @default("gst") // gst, or vat (liquor), copied from the dish when ordered
   note          String? // "less spicy", "no onion"
   addons        String     @default("[]") // JSON [{ "group": "Toppings", "name": "Extra cheese", "price": 40 }]; included in price
   station       String? // kitchen station the ticket goes to; null = the main kitchen

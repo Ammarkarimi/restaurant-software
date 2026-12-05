@@ -93,6 +93,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         quantity: a.quantity,
         taxRate: m.taxRate ?? settings.defaultTaxRate,
         taxIncluded: m.priceIncludesTax,
+        taxKind: m.taxKind === "vat" ? "vat" : "gst",
         station: m.category.station,
         // Already served: it never shows on the kitchen screen.
         kotNumber: 0,

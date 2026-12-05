@@ -147,6 +147,7 @@ async function syncBill(user: SessionUser, b: OfflineBill): Promise<number> {
               quantity: i.quantity,
               taxRate: i.taxRate,
               taxIncluded: i.taxIncluded,
+              taxKind: i.taxKind,
               // Cooked long ago: it never shows on the kitchen screen.
               kotNumber: 0,
               sentAt: check.createdAt,

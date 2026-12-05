@@ -50,6 +50,7 @@ export async function GET() {
         foodType: i.foodType,
         taxRate: i.taxRate ?? settings.defaultTaxRate,
         taxIncluded: i.priceIncludesTax,
+        taxKind: i.taxKind,
         available: i.available,
       })),
       tables: tables.map((x) => x.name),

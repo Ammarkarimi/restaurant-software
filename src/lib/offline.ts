@@ -14,6 +14,8 @@ export interface OfflineMenuItem {
   taxRate: number;
   /** Price already includes tax (missing in menus saved before this was added). */
   taxIncluded?: boolean;
+  /** "vat" for liquor (missing in menus saved before it was added = GST). */
+  taxKind?: string;
   available: boolean;
 }
 
@@ -71,6 +73,7 @@ export const offlineBillSchema = z.object({
         quantity: z.number().int().min(1).max(1000),
         taxRate: z.number().min(0).max(100),
         taxIncluded: z.boolean().default(false),
+        taxKind: z.enum(["gst", "vat"]).default("gst"),
       })
     )
     .min(1)
@@ -85,7 +88,7 @@ export type OfflineBill = z.infer<typeof offlineBillSchema>;
 export function offlineTotals(bill: Pick<OfflineBill, "items" | "rules" | "discount" | "type">): BillTotals {
   const r = bill.rules;
   return calculateBill(
-    bill.items.map((i) => ({ price: i.price, quantity: i.quantity, taxRate: i.taxRate, taxIncluded: i.taxIncluded })),
+    bill.items.map((i) => ({ price: i.price, quantity: i.quantity, taxRate: i.taxRate, taxIncluded: i.taxIncluded, taxKind: i.taxKind })),
     { taxMode: r.taxMode, pricesIncludeTax: r.pricesIncludeTax, serviceChargePercent: r.serviceChargePercent, roundOff: r.roundOff },
     bill.discount ? { type: "amount", value: bill.discount } : null,
     {

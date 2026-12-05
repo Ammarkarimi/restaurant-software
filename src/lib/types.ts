@@ -15,6 +15,8 @@ export interface MenuItemDTO {
   taxRate: number | null;
   /** The price already includes tax, even when the rest of the menu adds tax on top. */
   priceIncludesTax: boolean;
+  /** "vat" for liquor (state VAT instead of GST). */
+  taxKind: string;
   available: boolean;
   sortOrder: number;
   /** JSON ids of the add-on groups offered with the dish. */
@@ -115,6 +117,7 @@ export interface OrderItemDTO {
   taxRate: number;
   /** The price included tax when it was ordered. */
   taxIncluded: boolean;
+  taxKind: string;
   note: string | null;
   /** JSON [{ group, name, price }]; already part of `price`. */
   addons: string;

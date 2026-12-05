@@ -12,6 +12,9 @@
 // Packing and delivery charges are added after that: no discount or service charge
 // on them, taxed at their own rate (the food rate in India).
 // Grand total = Σ (taxable + tax), then rounded to the nearest whole amount if asked.
+//
+// A dish can carry VAT instead of GST (liquor in a bar: alcohol is outside GST, the state charges
+// VAT on it). Its tax is kept on its own "VAT @x%" line and left out of the GST returns.
 
 export interface BillLineInput {
   price: number;
@@ -19,6 +22,8 @@ export interface BillLineInput {
   taxRate: number;
   /** This dish's price already includes tax, even when the rest of the menu adds tax on top. */
   taxIncluded?: boolean;
+  /** "vat" for liquor (state VAT, outside GST); anything else is GST / the restaurant's tax. */
+  taxKind?: string | null;
 }
 
 export interface BillRules {
@@ -49,6 +54,8 @@ export interface BillExtras {
 }
 
 export interface TaxLine {
+  /** Set to "vat" for liquor VAT; missing for GST / the restaurant's own tax. */
+  kind?: "vat";
   rate: number;
   taxable: number;
   tax: number;
@@ -106,7 +113,13 @@ export function calculateBill(lines: BillLineInput[], rules: BillRules, discount
   let serviceCharge = 0;
   let serviceChargeTax = 0;
   let foodBase = 0;
-  const byRate = new Map<number, TaxLine>();
+  const byRate = new Map<string, TaxLine>();
+  const lineFor = (rate: number, vat: boolean) => {
+    const key = `${vat ? "vat" : "tax"}:${rate}`;
+    let t = byRate.get(key);
+    if (!t) byRate.set(key, (t = { ...(vat && { kind: "vat" as const }), rate, taxable: 0, tax: 0, included: 0 }));
+    return t;
+  };
 
   for (const l of items) {
     const rate = taxed ? Math.max(0, l.taxRate || 0) : 0;
@@ -120,12 +133,11 @@ export function calculateBill(lines: BillLineInput[], rules: BillRules, discount
     serviceCharge += service;
     serviceChargeTax += (service * rate) / 100;
     if (taxed && rate > 0) {
-      const t = byRate.get(rate) ?? { rate, taxable: 0, tax: 0, included: 0 };
+      const t = lineFor(rate, l.taxKind === "vat");
       t.taxable += taxable;
       t.tax += tax;
       // Service charge is added on top, so the tax on it is never inside the price.
       if (included) t.included += (base * rate) / 100;
-      byRate.set(rate, t);
     }
   }
 
@@ -136,17 +148,17 @@ export function calculateBill(lines: BillLineInput[], rules: BillRules, discount
     const base = rules.pricesIncludeTax ? c.amount / (1 + rate / 100) : c.amount;
     chargesBase += base;
     if (taxed && rate > 0) {
-      const t = byRate.get(rate) ?? { rate, taxable: 0, tax: 0, included: 0 };
+      const t = lineFor(rate, false);
       t.taxable += base;
       t.tax += (base * rate) / 100;
       if (rules.pricesIncludeTax) t.included += (base * rate) / 100;
-      byRate.set(rate, t);
     }
   }
 
-  const taxLines = [...byRate.values()]
-    .sort((a, b) => a.rate - b.rate)
-    .map((t) => ({ rate: t.rate, taxable: round2(t.taxable), tax: round2(t.tax), included: Math.min(round2(t.tax), round2(t.included)) }));
+  // GST lines first (by rate), then VAT lines.
+  const taxLines: TaxLine[] = [...byRate.values()]
+    .sort((a, b) => (a.kind === b.kind ? a.rate - b.rate : a.kind ? 1 : -1))
+    .map((t) => ({ ...(t.kind && { kind: t.kind }), rate: t.rate, taxable: round2(t.taxable), tax: round2(t.tax), included: Math.min(round2(t.tax), round2(t.included)) }));
   const tax = round2(taxLines.reduce((sum, t) => sum + t.tax, 0));
   const includedTax = round2(taxLines.reduce((sum, t) => sum + t.included, 0));
   serviceCharge = round2(serviceCharge);
@@ -174,7 +186,7 @@ export function calculateBill(lines: BillLineInput[], rules: BillRules, discount
 }
 
 /**
- * "CGST @2.5%" / "SGST @2.5%" for GST, or one line with the tax name.
+ * "CGST @2.5%" / "SGST @2.5%" for GST, or one line with the tax name. Liquor VAT is always one "VAT @20%" line.
  * `part`: "added" = tax added on top of the prices, "included" = tax already inside them.
  */
 export function taxRowsFor(totals: BillTotals, taxMode: string, taxName = "Tax", part: "all" | "added" | "included" = "all"): Array<{ label: string; amount: number }> {
@@ -184,12 +196,13 @@ export function taxRowsFor(totals: BillTotals, taxMode: string, taxName = "Tax",
     .map((t) => {
       const included = t.included ?? 0;
       const tax = part === "all" ? t.tax : part === "included" ? included : round2(t.tax - included);
-      return { rate: t.rate, tax, all: t.tax };
+      return { rate: t.rate, tax, all: t.tax, vat: t.kind === "vat" };
     })
     // Keep a rate with nothing on it only when it was asked for in full.
     .filter((t) => t.tax > 0 || (part === "all" && t.all >= 0) || (part === "added" && t.all === 0));
   if (taxMode === "gst") {
     return lines.flatMap((t) => {
+      if (t.vat) return [{ label: `VAT @${fmt(t.rate)}`, amount: t.tax }];
       const half = round2(t.tax / 2);
       return [
         { label: `CGST @${fmt(t.rate / 2)}`, amount: half },
@@ -197,9 +210,15 @@ export function taxRowsFor(totals: BillTotals, taxMode: string, taxName = "Tax",
       ];
     });
   }
-  return lines.map((t) => ({ label: `${taxName} @${fmt(t.rate)}`, amount: t.tax }));
+  return lines.map((t) => ({ label: `${t.vat ? "VAT" : taxName} @${fmt(t.rate)}`, amount: t.tax }));
 }
 
 export function paidAmount(payments: Array<{ amount: number }>) {
   return round2(payments.reduce((sum, p) => sum + p.amount, 0));
 }
+
+/** Only the GST part of a bill's tax lines (liquor VAT left out), for GST returns. */
+export function gstLines<T extends { kind?: string }>(lines: T[]): T[] {
+  return lines.filter((l) => l.kind !== "vat");
+}
+

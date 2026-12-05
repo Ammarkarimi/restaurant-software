@@ -39,7 +39,8 @@ export interface AccountingBill {
   tax: number;
   roundOff: number;
   /** sac: the service code of the line when it is not restaurant service (e.g. 997212 for hall rent). */
-  taxLines: Array<{ rate: number; taxable: number; tax: number; sac?: string }>;
+  /** kind "vat" = liquor VAT: outside GST, reported as a non-GST supply. */
+  taxLines: Array<{ kind?: string; rate: number; taxable: number; tax: number; sac?: string }>;
   payments: Array<{ method: string; amount: number }>;
   customerGstin: string | null;
   customerName: string | null;
@@ -55,8 +56,10 @@ export interface Gstr1 {
   b2cs: Array<Array<string | number>>;
   hsn: Array<Array<string | number>>;
   docs: Array<Array<string | number>>;
+  /** Table 8: nil rated, exempt and non-GST supplies (liquor sold with VAT). */
+  exemp: Array<Array<string | number>>;
   eco: Array<Array<string | number>>;
-  summary: { b2bBills: number; b2cBills: number; ecoBills: number; taxable: number; tax: number; pos: string | null };
+  summary: { b2bBills: number; b2cBills: number; ecoBills: number; taxable: number; tax: number; nonGst: number; pos: string | null };
 }
 
 /**
@@ -70,16 +73,19 @@ export function buildGstr1(bills: AccountingBill[], opts: { gstin: string | null
   const own = gst.filter((b) => !ECO_SOURCES.has(b.source));
   const b2bBills = own.filter((b) => isGstin(b.customerGstin));
   const b2cBills = own.filter((b) => !isGstin(b.customerGstin));
+  // Liquor VAT lines are not GST supplies: only GST lines go into the GST tables.
+  const gstOnly = (b: AccountingBill) => b.taxLines.filter((l) => l.kind !== "vat");
+  const vatValue = (list: AccountingBill[]) => r2(list.reduce((s, b) => s + b.taxLines.filter((l) => l.kind === "vat").reduce((x, l) => x + l.taxable, 0), 0));
 
   const b2b: Gstr1["b2b"] = [["GSTIN/UIN of Recipient", "Receiver Name", "Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply", "Reverse Charge", "Applicable % of Tax Rate", "Invoice Type", "E-Commerce GSTIN", "Rate", "Taxable Value", "Cess Amount"]];
   for (const b of b2bBills) {
-    for (const t of b.taxLines.filter((l) => l.taxable > 0)) {
+    for (const t of gstOnly(b).filter((l) => l.taxable > 0)) {
       b2b.push([b.customerGstin!.trim().toUpperCase(), b.customerName ?? "", b.billNumber, gstDate(b.date), r2(b.total), pos, "N", "", "Regular B2B", "", t.rate, r2(t.taxable), 0]);
     }
   }
 
   const byRate = new Map<number, { taxable: number; tax: number }>();
-  for (const b of b2cBills) for (const t of b.taxLines) {
+  for (const b of b2cBills) for (const t of gstOnly(b)) {
     const x = byRate.get(t.rate) ?? { taxable: 0, tax: 0 };
     x.taxable += t.taxable;
     x.tax += t.tax;
@@ -91,7 +97,7 @@ export function buildGstr1(bills: AccountingBill[], opts: { gstin: string | null
   // HSN / SAC summary: restaurant service, plus hall rent etc. for banquets; services have no quantity (UQC "NA").
   const SAC_NAMES: Record<string, string> = { "997212": "Hall rent (rental of non-residential property)" };
   const hsnRows = new Map<string, { sac: string; rate: number; value: number; taxable: number; tax: number }>();
-  for (const b of own) for (const t of b.taxLines) {
+  for (const b of own) for (const t of gstOnly(b)) {
     const sac = t.sac ?? opts.sacCode;
     const k = `${sac}|${t.rate}`;
     const x = hsnRows.get(k) ?? { sac, rate: t.rate, value: 0, taxable: 0, tax: 0 };
@@ -113,6 +119,13 @@ export function buildGstr1(bills: AccountingBill[], opts: { gstin: string | null
     docs.push(["Invoices for outward supply", s.from, s.to, s.numbers.size, cancelled]);
   }
 
+  // Table 8 (GST offline tool sheet "exemp"): liquor sold with state VAT is a non-GST supply.
+  const exemp: Gstr1["exemp"] = [["Description", "Nil Rated Supplies", "Exempted(other than nil rated/non GST supply)", "Non-GST Supplies"]];
+  const nonGstB2b = vatValue(b2bBills);
+  const nonGstB2c = vatValue(b2cBills);
+  if (nonGstB2b > 0) exemp.push(["Intra-State supplies to registered persons", 0, 0, nonGstB2b]);
+  if (nonGstB2c > 0) exemp.push(["Intra-State supplies to unregistered persons", 0, 0, nonGstB2c]);
+
   const ecoRows: Gstr1["eco"] = [["App", "Bills", "Value (incl. any tax charged)", "Note"]];
   for (const src of ECO_SOURCES) {
     const list = eco.filter((b) => b.source === src);
@@ -124,13 +137,15 @@ export function buildGstr1(bills: AccountingBill[], opts: { gstin: string | null
     b2cs,
     hsn,
     docs,
+    exemp,
     eco: ecoRows,
     summary: {
       b2bBills: b2bBills.length,
       b2cBills: b2cBills.length,
       ecoBills: eco.length,
-      taxable: r2(own.reduce((s, b) => s + b.taxLines.reduce((x, t) => x + t.taxable, 0), 0)),
-      tax: r2(own.reduce((s, b) => s + b.tax, 0)),
+      taxable: r2(own.reduce((s, b) => s + gstOnly(b).reduce((x, t) => x + t.taxable, 0), 0)),
+      tax: r2(own.reduce((s, b) => s + gstOnly(b).reduce((x, t) => x + t.tax, 0), 0)),
+      nonGst: r2(nonGstB2b + nonGstB2c),
       pos: pos || null,
     },
   };
@@ -162,6 +177,8 @@ export function billSeries(numbers: string[]) {
 
 export const TALLY_LEDGERS = {
   sales: "Restaurant Sales",
+  liquor: "Liquor Sales (VAT)",
+  vat: "Output VAT",
   cgst: "Output CGST",
   sgst: "Output SGST",
   tax: "Output Tax",
@@ -191,6 +208,8 @@ export function voucherEntries(bills: AccountingBill[], gst: boolean): Entry[] {
   const debit = new Map<string, number>();
   let sales = 0;
   let tax = 0;
+  let liquor = 0;
+  let vat = 0;
   for (const b of bills) {
     for (const p of b.payments) {
       // Zomato / Swiggy orders are paid out by the app, so they are owed by its ledger.
@@ -199,15 +218,22 @@ export function voucherEntries(bills: AccountingBill[], gst: boolean): Entry[] {
     }
     // A bill with nothing paid (complimentary) adds nothing.
     if (!b.payments.length) continue;
-    sales += b.taxable;
-    tax += b.tax;
+    const vatLines = b.taxLines.filter((l) => l.kind === "vat");
+    const liquorHere = vatLines.reduce((s, l) => s + l.taxable, 0);
+    const vatHere = vatLines.reduce((s, l) => s + l.tax, 0);
+    sales += b.taxable - liquorHere;
+    tax += b.tax - vatHere;
+    liquor += liquorHere;
+    vat += vatHere;
   }
   const entries: Entry[] = [...debit.entries()].map(([ledger, a]) => ({ ledger, amount: -r2(a) }));
   entries.push({ ledger: TALLY_LEDGERS.sales, amount: r2(sales) });
+  if (r2(liquor)) entries.push({ ledger: TALLY_LEDGERS.liquor, amount: r2(liquor) });
   if (gst && tax) {
     const half = r2(tax / 2);
     entries.push({ ledger: TALLY_LEDGERS.cgst, amount: half }, { ledger: TALLY_LEDGERS.sgst, amount: r2(tax - half) });
   } else if (tax) entries.push({ ledger: TALLY_LEDGERS.tax, amount: r2(tax) });
+  if (r2(vat)) entries.push({ ledger: TALLY_LEDGERS.vat, amount: r2(vat) });
   // Whatever is left (round off, paise differences) goes to Round Off so the voucher balances.
   const rest = r2(-entries.reduce((s, e) => s + e.amount, 0));
   if (Math.abs(rest) >= 0.005) entries.push({ ledger: TALLY_LEDGERS.roundOff, amount: rest });
@@ -254,6 +280,8 @@ export function tallyVouchers(bills: AccountingBill[], opts: { company: string; 
 export function tallyLedgers(company: string, gst: boolean) {
   const list: Array<{ name: string; parent: string; tax?: string }> = [
     { name: TALLY_LEDGERS.sales, parent: "Sales Accounts" },
+    { name: TALLY_LEDGERS.liquor, parent: "Sales Accounts" },
+    { name: TALLY_LEDGERS.vat, parent: "Duties & Taxes" },
     ...(gst ? [{ name: TALLY_LEDGERS.cgst, parent: "Duties & Taxes", tax: "Central Tax" }, { name: TALLY_LEDGERS.sgst, parent: "Duties & Taxes", tax: "State Tax" }] : [{ name: TALLY_LEDGERS.tax, parent: "Duties & Taxes" }]),
     { name: TALLY_LEDGERS.roundOff, parent: "Indirect Expenses" },
     { name: TALLY_LEDGERS.upi, parent: "Bank Accounts" },

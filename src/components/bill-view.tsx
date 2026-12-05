@@ -268,6 +268,18 @@ export function BillView({
         <tbody>
           {b.totals.taxLines.map((l) => {
             const half = Math.round((l.tax / 2) * 100) / 100;
+            // Liquor VAT is one state tax: shown across both columns, not split.
+            if (b.taxMode === "gst" && l.kind === "vat") {
+              return (
+                <tr key={`vat${l.rate}`}>
+                  <td>VAT {l.rate}%</td>
+                  <td className="text-right">{money(l.taxable)}</td>
+                  <td colSpan={2} className="text-right">
+                    {money(l.tax)}
+                  </td>
+                </tr>
+              );
+            }
             return (
               <tr key={l.rate}>
                 <td>{l.rate}%</td>

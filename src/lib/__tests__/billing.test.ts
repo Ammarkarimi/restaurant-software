@@ -188,3 +188,27 @@ test("when every price includes tax, bills are worked out as before", () => {
   assert.deepEqual(taxRowsFor(t, "gst", "GST", "added"), []);
   assert.deepEqual(taxRowsFor(t, "gst"), taxRowsFor(t, "gst", "GST", "included"));
 });
+
+test("liquor VAT sits on its own line next to food GST", () => {
+  const t = calculateBill(
+    [
+      { price: 400, quantity: 1, taxRate: 5 }, // food: GST 5%
+      { price: 300, quantity: 2, taxRate: 20, taxKind: "vat" }, // beer: VAT 20%
+    ],
+    gst
+  );
+  assert.equal(t.tax, 20 + 120);
+  assert.equal(t.total, 1000 + 140);
+  assert.deepEqual(t.taxLines.map((l) => [l.kind ?? "gst", l.rate, l.tax]), [["gst", 5, 20], ["vat", 20, 120]]);
+  assert.deepEqual(taxRowsFor(t, "gst"), [
+    { label: "CGST @2.5%", amount: 10 },
+    { label: "SGST @2.5%", amount: 10 },
+    { label: "VAT @20%", amount: 120 },
+  ]);
+});
+
+test("VAT and GST at the same rate stay apart", () => {
+  const t = calculateBill([{ price: 100, quantity: 1, taxRate: 5 }, { price: 100, quantity: 1, taxRate: 5, taxKind: "vat" }], gst);
+  assert.equal(t.taxLines.length, 2);
+  assert.deepEqual(taxRowsFor(t, "gst").map((r) => r.label), ["CGST @2.5%", "SGST @2.5%", "VAT @5%"]);
+});

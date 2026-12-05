@@ -200,7 +200,7 @@ export default function OfflineBillingPage() {
     type,
     discount: discountValue,
     rules: boot.rules,
-    items: lines.map((l) => ({ menuItemId: l.item.id, name: l.item.name, variant: l.variant, category: l.item.category, foodType: l.item.foodType, price: l.price, quantity: l.quantity, taxRate: l.item.taxRate, taxIncluded: l.item.taxIncluded ?? false })),
+    items: lines.map((l) => ({ menuItemId: l.item.id, name: l.item.name, variant: l.variant, category: l.item.category, foodType: l.item.foodType, price: l.price, quantity: l.quantity, taxRate: l.item.taxRate, taxIncluded: l.item.taxIncluded ?? false, taxKind: l.item.taxKind === "vat" ? ("vat" as const) : ("gst" as const) })),
   };
   const totals = lines.length ? offlineTotals(draft) : null;
   const label = type === "dine_in" ? `Table ${table || "?"}` : type === "delivery" ? "Delivery" : "Takeaway";

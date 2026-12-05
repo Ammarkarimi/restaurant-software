@@ -419,8 +419,8 @@ export default function ReportsPage() {
                         </thead>
                         <tbody>
                           {data.taxes.map((t) => (
-                            <tr key={t.rate} className="border-b border-slate-100">
-                              <td className="py-2">{t.rate}%</td>
+                            <tr key={`${t.kind}${t.rate}`} className="border-b border-slate-100">
+                              <td className="py-2">{t.kind === "vat" ? `VAT ${t.rate}% (liquor)` : `${t.rate}%`}</td>
                               <td className="py-2 text-right">{formatCurrency(t.taxable)}</td>
                               <td className="py-2 text-right">{formatCurrency(t.tax)}</td>
                             </tr>

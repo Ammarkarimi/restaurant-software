@@ -65,7 +65,7 @@ export async function salesReport(range: ReportRange, opts: { commission?: Recor
   const byMethod = new Map<string, { method: string; amount: number; count: number }>();
   const items = new Map<string, { name: string; category: string; quantity: number; amount: number }>();
   const categories = new Map<string, { category: string; quantity: number; amount: number }>();
-  const taxes = new Map<number, { rate: number; taxable: number; tax: number }>();
+  const taxes = new Map<string, { kind: string; rate: number; taxable: number; tax: number }>();
   const staff = new Map<string, { name: string; sales: number; bills: number }>();
   const weekdays = Array.from({ length: 7 }, (_, d) => ({ day: d, sales: 0, bills: 0 }));
   const riders = new Map<string, { name: string; orders: number; delivered: number; minutes: number; timed: number; cash: number }>();
@@ -152,10 +152,12 @@ export async function salesReport(range: ReportRange, opts: { commission?: Recor
       categories.set(category, c);
     }
     for (const tl of t.taxLines) {
-      const x = taxes.get(tl.rate) ?? { rate: tl.rate, taxable: 0, tax: 0 };
+      const kind = tl.kind === "vat" ? "vat" : "gst";
+      const key = `${kind}:${tl.rate}`;
+      const x = taxes.get(key) ?? { kind, rate: tl.rate, taxable: 0, tax: 0 };
       x.taxable += tl.taxable;
       x.tax += tl.tax;
-      taxes.set(tl.rate, x);
+      taxes.set(key, x);
     }
     const who = o.createdByName || "Unknown";
     const s = staff.get(who) ?? { name: who, sales: 0, bills: 0 };
@@ -187,7 +189,7 @@ export async function salesReport(range: ReportRange, opts: { commission?: Recor
     payments: [...byMethod.values()].map(r2).sort((a, b) => b.amount - a.amount),
     topItems: [...items.values()].map(r2).sort((a, b) => b.quantity - a.quantity || b.amount - a.amount),
     categories: [...categories.values()].map(r2).sort((a, b) => b.amount - a.amount),
-    taxes: [...taxes.values()].map(r2).sort((a, b) => a.rate - b.rate),
+    taxes: [...taxes.values()].map(r2).sort((a, b) => (a.kind === b.kind ? a.rate - b.rate : a.kind === "vat" ? 1 : -1)),
     staff: [...staff.values()].map(r2).sort((a, b) => b.sales - a.sales),
     expenses: { total: round2(expenses.reduce((sum, e) => sum + e.amount, 0)), byCategory: expenses },
     cancelled: {

@@ -216,6 +216,7 @@ const STEPS: Array<{ title: string; who?: string; points: string[] }> = [
     points: [
       "Reports → choose last month → “GST return & Tally”.",
       "GSTR-1: download B2CS, B2B, HSN / SAC and Documents tables as CSV files in the GST offline tool's layout. A bill becomes B2B when you add the guest's GSTIN (order screen → customer → Business GSTIN); the GSTIN prints on the bill.",
+      "Bars: liquor is outside GST. In Menu, open the drink and switch on “Liquor — charge VAT instead of GST”, then enter your state's VAT rate. The bill shows a separate “VAT @x%” line; GSTR-1 leaves liquor out of B2CS / HSN and lists it under “Non-GST: liquor (8)”, and Tally gets “Liquor Sales (VAT)” and “Output VAT” ledgers.",
       "Tally: import the Ledgers file once (Gateway → Import → Masters), then the Sales vouchers file each month (Import → Transactions). Choose one entry per day or one per bill.",
     ],
   },

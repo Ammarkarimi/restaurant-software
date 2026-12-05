@@ -58,3 +58,29 @@ test("Tally voucher balances: payments = sales + CGST + SGST + round off", () =>
   assert.match(x, /<SVCURRENTCOMPANY>Spice &amp; Co<\/SVCURRENTCOMPANY>/);
   assert.match(x, /<DATE>20261005<\/DATE>/);
 });
+
+test("liquor VAT is left out of GST tables and reported as a non-GST supply", () => {
+  const bar = bill({
+    total: 1140,
+    taxable: 1000,
+    tax: 140,
+    taxLines: [
+      { rate: 5, taxable: 400, tax: 20 },
+      { kind: "vat", rate: 20, taxable: 600, tax: 120 },
+    ],
+    payments: [{ method: "cash", amount: 1140 }],
+  });
+  const g = buildGstr1([bar], { gstin: "27ABCDE1234F1Z5", sacCode: "996331", cancelled: [], allBillNumbers: ["B1"] });
+  assert.deepEqual(g.b2cs.slice(1), [["OE", "27-Maharashtra", "", 5, 400, 0, ""]]);
+  assert.equal(g.summary.tax, 20);
+  assert.equal(g.summary.nonGst, 600);
+  assert.deepEqual(g.exemp.slice(1), [["Intra-State supplies to unregistered persons", 0, 0, 600]]);
+  assert.ok(g.hsn.slice(1).every((r) => r[5] === 5));
+  const e = voucherEntries([bar], true);
+  const by = Object.fromEntries(e.map((x) => [x.ledger, x.amount]));
+  assert.equal(by["Restaurant Sales"], 400);
+  assert.equal(by["Liquor Sales (VAT)"], 600);
+  assert.equal(by["Output VAT"], 120);
+  assert.equal(by["Output CGST"] + by["Output SGST"], 20);
+  assert.equal(Math.round(e.reduce((s, x) => s + x.amount, 0) * 100), 0);
+});

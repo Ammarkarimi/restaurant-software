@@ -66,8 +66,14 @@ export async function GET(request: NextRequest) {
     if (type === "tax") {
       const gst = settings.taxMode === "gst";
       return csvResponse(`tax_summary_${suffix}`, [
-        gst ? ["Rate %", "Taxable value", "CGST", "SGST", "Total tax"] : ["Rate %", "Taxable value", "Tax"],
-        ...report.taxes.map((t) => (gst ? [t.rate, t.taxable, Math.round((t.tax / 2) * 100) / 100, Math.round((t.tax / 2) * 100) / 100, t.tax] : [t.rate, t.taxable, t.tax])),
+        gst ? ["Tax", "Rate %", "Taxable value", "CGST", "SGST", "VAT", "Total tax"] : ["Rate %", "Taxable value", "Tax"],
+        ...report.taxes.map((t) => {
+          if (!gst) return [t.rate, t.taxable, t.tax];
+          // Liquor VAT is a state tax of its own, not split into CGST / SGST.
+          if (t.kind === "vat") return ["VAT (liquor)", t.rate, t.taxable, 0, 0, t.tax, t.tax];
+          const half = Math.round((t.tax / 2) * 100) / 100;
+          return ["GST", t.rate, t.taxable, half, Math.round((t.tax - half) * 100) / 100, 0, t.tax];
+        }),
       ]);
     }
     fail("Unknown report type");
@@ -144,7 +150,7 @@ async function accountingFile(type: string, range: ReportRange, settings: Settin
     allBillNumbers: [...bills.map((b) => b.billNumber), ...cancelled.map((c) => c.billNumber!)],
   });
   if (type === "gstr1-summary") return NextResponse.json({ summary: g.summary, gstin: settings.gstin, taxMode: settings.taxMode });
-  const table = type.slice("gstr1-".length) as "b2b" | "b2cs" | "hsn" | "docs" | "eco";
+  const table = type.slice("gstr1-".length) as "b2b" | "b2cs" | "hsn" | "docs" | "exemp" | "eco";
   if (!(table in g) || table === ("summary" as string)) fail("Unknown GSTR-1 table");
   return csvResponse(`gstr1_${table}_${suffix}`, g[table]);
 }

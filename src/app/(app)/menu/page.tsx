@@ -29,6 +29,8 @@ interface ItemForm {
   customTax: boolean;
   taxRate: string;
   priceIncludesTax: boolean;
+  /** Liquor: state VAT instead of GST. */
+  vat: boolean;
   available: boolean;
   addonGroupIds: string[];
   showOnline: boolean;
@@ -50,6 +52,7 @@ function toForm(item: MenuItemDTO | null, categoryId: string): ItemForm {
     customTax: item?.taxRate !== null && item?.taxRate !== undefined,
     taxRate: item?.taxRate !== null && item?.taxRate !== undefined ? String(item.taxRate) : "",
     priceIncludesTax: item?.priceIncludesTax ?? false,
+    vat: item?.taxKind === "vat",
     available: item?.available ?? true,
     addonGroupIds: item ? parseList(item.addonGroupIds) : [],
     showOnline: item?.showOnline ?? true,
@@ -89,6 +92,7 @@ function ItemDialog({
     try {
       const variants: Variant[] = f.hasPortions ? f.variants.filter((v) => v.name.trim()).map((v) => ({ name: v.name.trim(), price: Number(v.price) })) : [];
       if (f.hasPortions && variants.length === 0) throw new Error("Add at least one portion, or switch portions off");
+      if (f.vat && f.taxRate === "") throw new Error("Enter the VAT rate for this drink");
       const body = {
         categoryId: f.categoryId,
         name: f.name,
@@ -97,8 +101,9 @@ function ItemDialog({
         price: f.hasPortions ? 0 : Number(f.price),
         variants,
         foodType: f.foodType,
-        taxRate: f.customTax && f.taxRate !== "" ? Number(f.taxRate) : null,
+        taxRate: (f.customTax || f.vat) && f.taxRate !== "" ? Number(f.taxRate) : null,
         priceIncludesTax: f.priceIncludesTax,
+        taxKind: f.vat ? "vat" : "gst",
         available: f.available,
         addonGroupIds: f.addonGroupIds,
         showOnline: f.showOnline,
@@ -181,11 +186,29 @@ function ItemDialog({
           </Field>
         )}
         <div className={cn(!f.hasPortions ? "" : "sm:col-span-2")}>
-          <Toggle checked={f.customTax} onChange={(v) => set({ customTax: v })} label="Different tax rate" description={`Otherwise the restaurant's rate (${defaultTax}%) is used`} />
-          {f.customTax && (
-            <Input className="mt-2" type="number" min={0} max={100} step="0.01" value={f.taxRate} onChange={(e) => set({ taxRate: e.target.value })} placeholder="Tax %" aria-label="Tax rate" />
+          {f.vat ? (
+            <Field label="VAT rate (%)" hint="Your state's VAT on liquor, e.g. 5, 20 or 25">
+              <Input type="number" min={0} max={100} step="0.01" value={f.taxRate} onChange={(e) => set({ taxRate: e.target.value })} placeholder="VAT %" aria-label="VAT rate" required />
+            </Field>
+          ) : (
+            <>
+              <Toggle checked={f.customTax} onChange={(v) => set({ customTax: v })} label="Different tax rate" description={`Otherwise the restaurant's rate (${defaultTax}%) is used`} />
+              {f.customTax && (
+                <Input className="mt-2" type="number" min={0} max={100} step="0.01" value={f.taxRate} onChange={(e) => set({ taxRate: e.target.value })} placeholder="Tax %" aria-label="Tax rate" />
+              )}
+            </>
           )}
         </div>
+        {taxRules.taxMode === "gst" && (
+          <div className="sm:col-span-2">
+            <Toggle
+              checked={f.vat}
+              onChange={(v) => set({ vat: v, ...(v && { customTax: true }) })}
+              label="Liquor — charge VAT instead of GST"
+              description="Alcohol is outside GST: the bill shows a separate “VAT @x%” line for it, and it is left out of GSTR-1 (shown as a non-GST supply)."
+            />
+          </div>
+        )}
         {taxRules.taxMode !== "none" && !taxRules.pricesIncludeTax && (
           <div className="sm:col-span-2">
             <Toggle
@@ -561,7 +584,7 @@ export default function MenuPage() {
                           <p className="text-sm text-slate-500">
                             {variants.length ? variants.map((v) => `${v.name} ${formatCurrency(v.price)}`).join(" · ") : formatCurrency(item.price)}
                             {(selected === "all" || q) && ` · ${catName(item.categoryId)}`}
-                            {item.taxRate !== null && ` · Tax ${item.taxRate}%`}
+                            {item.taxRate !== null && ` · ${item.taxKind === "vat" ? "VAT" : "Tax"} ${item.taxRate}%`}
                             {item.priceIncludesTax && !taxRules.pricesIncludeTax && taxRules.taxMode !== "none" && ` · incl. ${taxRules.taxMode === "gst" ? "GST" : taxRules.taxName}`}
                           </p>
                           {item.description && <p className="truncate text-xs text-slate-400">{item.description}</p>}
