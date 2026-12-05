@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AccountingCard } from "./accounting-card";
 import { ProfitCards } from "./profit-card";
 import { BillEditsCard } from "./bill-edits-card";
+import { CreditNotesCard } from "./credit-notes-card";
 import { Ban, Bike, Download, Gift, IndianRupee, Percent, ReceiptText, Star, Users } from "lucide-react";
 import dynamic from "next/dynamic";
 import { Button, Card, CardContent, CardHeader, EmptyState, Input, Loading, PageHeader, StatCard, Tip } from "@/components/ui";
@@ -402,6 +403,8 @@ export default function ReportsPage() {
 
               <BillEditsCard from={from} to={to} />
 
+              <CreditNotesCard from={from} to={to} />
+
               <div className="grid gap-6 lg:grid-cols-2">
                 <Card>
                   <CardHeader title="Tax summary" description="For your GST / tax return" action={<a href={download("tax")}><Button size="sm" variant="outline"><Download className="h-4 w-4" /> CSV</Button></a>} />
@@ -428,7 +431,7 @@ export default function ReportsPage() {
                           <tr className="font-semibold">
                             <td className="py-2">Total</td>
                             <td className="py-2 text-right">{formatCurrency(data.taxes.reduce((s, t) => s + t.taxable, 0))}</td>
-                            <td className="py-2 text-right">{formatCurrency(data.totals.tax)}</td>
+                            <td className="py-2 text-right">{formatCurrency(data.taxes.reduce((s, t) => s + t.tax, 0))}</td>
                           </tr>
                         </tbody>
                       </table>

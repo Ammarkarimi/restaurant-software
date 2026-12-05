@@ -8,7 +8,7 @@ import { api } from "@/lib/client";
 import { formatCurrency } from "@/lib/utils";
 
 interface Summary {
-  summary: { b2bBills: number; b2cBills: number; ecoBills: number; taxable: number; tax: number; nonGst?: number; pos: string | null };
+  summary: { b2bBills: number; b2cBills: number; ecoBills: number; taxable: number; tax: number; nonGst?: number; creditNotes?: number; cdnrNotes?: number; pos: string | null };
   gstin: string | null;
   taxMode: string;
 }
@@ -52,7 +52,8 @@ export function AccountingCard({ from, to }: { from: string; to: string }) {
                 {data.summary.b2bBills > 0 && file("gstr1-b2b", "B2B (4A)")}
                 {file("gstr1-hsn", "HSN / SAC (12)")}
                 {file("gstr1-docs", "Documents (13)")}
-                {(data.summary.nonGst ?? 0) > 0 && file("gstr1-exemp", "Non-GST: liquor (8)")}
+                {(data.summary.nonGst ?? 0) !== 0 && file("gstr1-exemp", "Non-GST: liquor (8)")}
+                {(data.summary.cdnrNotes ?? 0) > 0 && file("gstr1-cdnr", "Credit notes B2B (9B)")}
                 {data.summary.ecoBills > 0 && file("gstr1-eco", "Zomato / Swiggy (14)")}
               </div>
               <p className="text-xs text-slate-500">

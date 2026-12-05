@@ -84,3 +84,40 @@ test("liquor VAT is left out of GST tables and reported as a non-GST supply", ()
   assert.equal(by["Output CGST"] + by["Output SGST"], 20);
   assert.equal(Math.round(e.reduce((s, x) => s + x.amount, 0) * 100), 0);
 });
+
+test("credit notes reduce B2CS and HSN, B2B ones go to CDNR, and Tally turns the sale around", () => {
+  const credit = (p: Partial<import("../accounting").AccountingCredit>) => ({
+    noteNumber: "BCN1",
+    date: "2026-10-06",
+    billNumber: "B1",
+    billDate: "2026-10-05",
+    total: 210,
+    taxable: 200,
+    tax: 10,
+    roundOff: 0,
+    taxLines: [{ rate: 5, taxable: 200, tax: 10 }],
+    refundMethod: "cash",
+    customerGstin: null,
+    customerName: null,
+    source: "counter",
+    taxMode: "gst",
+    ...p,
+  });
+  const g = buildGstr1([bill({})], {
+    gstin: "27ABCDE1234F1Z5",
+    sacCode: "996331",
+    cancelled: [],
+    allBillNumbers: ["B1"],
+    credits: [credit({}), credit({ noteNumber: "BCN2", customerGstin: "29AAACB1234C1Z5", customerName: "Acme", total: 105, taxable: 100, tax: 5, taxLines: [{ rate: 5, taxable: 100, tax: 5 }] })],
+  });
+  assert.deepEqual(g.b2cs.slice(1), [["OE", "27-Maharashtra", "", 5, 800, 0, ""]]);
+  assert.deepEqual(g.cdnr.slice(1), [["29AAACB1234C1Z5", "Acme", "BCN2", "06-Oct-2026", "C", "27-Maharashtra", "N", "Regular B2B", 105, "", 5, 100, 0]]);
+  assert.equal(g.hsn[1][6], 700);
+  assert.ok(g.docs.some((r) => r[0] === "Credit Note" && r[1] === "BCN1" && r[2] === "BCN2"));
+  assert.equal(g.summary.taxable, 700);
+  assert.equal(g.summary.tax, 35);
+  const xml = tallyVouchers([], { company: "", perBill: false, gst: true, credits: [credit({})] });
+  assert.match(xml, /VCHTYPE="Credit Note"/);
+  assert.match(xml, /<PARTYLEDGERNAME>Cash<\/PARTYLEDGERNAME>/);
+  assert.match(xml, /<LEDGERNAME>Restaurant Sales<\/LEDGERNAME><ISDEEMEDPOSITIVE>Yes<\/ISDEEMEDPOSITIVE><AMOUNT>-200.00<\/AMOUNT>/);
+});

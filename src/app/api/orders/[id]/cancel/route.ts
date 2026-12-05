@@ -33,6 +33,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       fail("Only the owner / manager can cancel an order after it went to the kitchen or was billed.", 403);
     }
     if (order.status === "settled" && !isAdmin(user)) fail("Only the owner / manager can cancel a paid bill.", 403);
+    if (order.creditedTotal > 0) fail("Money was already given back on this bill with a credit note. Give back the rest with another credit note.");
 
     const updated = await prisma.$transaction(async (tx) => {
       if (order.status === "settled") {

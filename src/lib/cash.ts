@@ -37,7 +37,7 @@ export interface DaySummaryJson {
 
 /** What happened on one business day: sales by payment mode, expenses, and the cash that should be in the drawer. */
 export async function daySummary(date: string) {
-  const [orders, cancelled, expenses, running, close, previous, receipts, banquetPayments, giftSold] = await Promise.all([
+  const [orders, cancelled, expenses, running, close, previous, receipts, banquetPayments, giftSold, credits] = await Promise.all([
     prisma.order.findMany({ where: { status: "settled", businessDate: date }, select: { total: true, guests: true, discountAmount: true, subtotal: true, taxAmount: true, complimentary: true, payments: true } }),
     prisma.order.count({ where: { status: "cancelled", businessDate: date } }),
     prisma.expense.findMany({ where: { date }, orderBy: { createdAt: "asc" } }),
@@ -47,7 +47,17 @@ export async function daySummary(date: string) {
     prisma.customerTxn.findMany({ where: { date, type: "received" }, select: { method: true, amount: true } }),
     prisma.banquetPayment.findMany({ where: { date }, select: { method: true, amount: true } }),
     prisma.giftCard.findMany({ where: { soldOn: date }, select: { soldMethod: true, amount: true } }),
+    prisma.creditNote.findMany({ where: { businessDate: date }, select: { noteNumber: true, billNumber: true, refundMethod: true, total: true } }),
   ]);
+  // Money given back on credit notes made today (cash ones come out of the drawer).
+  const refunds = new Map<string, { method: string; amount: number; count: number }>();
+  for (const c of credits) {
+    const m = refunds.get(c.refundMethod) ?? { method: c.refundMethod, amount: 0, count: 0 };
+    m.amount += c.total;
+    m.count += 1;
+    refunds.set(c.refundMethod, m);
+  }
+  const cashRefunds = round2(refunds.get("cash")?.amount ?? 0);
   const giftCards = new Map<string, { method: string; amount: number; count: number }>();
   for (const g of giftSold) {
     const m = giftCards.get(g.soldMethod) ?? { method: g.soldMethod, amount: 0, count: 0 };
@@ -110,10 +120,13 @@ export async function daySummary(date: string) {
     cashBanquet,
     giftCards: [...giftCards.values()].map((m) => ({ ...m, amount: round2(m.amount) })).sort((a, b) => b.amount - a.amount),
     cashGiftCards,
+    refunds: [...refunds.values()].map((m) => ({ ...m, amount: round2(m.amount) })).sort((a, b) => b.amount - a.amount),
+    refundsTotal: round2(credits.reduce((s, c) => s + c.total, 0)),
+    cashRefunds,
     cashSales,
     cashExpenses,
     openingCash,
-    expectedCash: round2(openingCash + cashSales + cashReceived + cashBanquet + cashGiftCards - cashExpenses),
+    expectedCash: round2(openingCash + cashSales + cashReceived + cashBanquet + cashGiftCards - cashExpenses - cashRefunds),
     runningOrders: running,
     close,
     previousClose: previous ? { date: previous.date, cashLeft: previous.cashLeft } : null,

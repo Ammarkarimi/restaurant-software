@@ -37,7 +37,7 @@ export function parseCommission(json: string | null | undefined): Record<string,
 }
 
 export async function salesReport(range: ReportRange, opts: { commission?: Record<string, number> } = {}) {
-  const [orders, cancelled, expenseRows, removedItems, received, creditGiven] = await Promise.all([
+  const [orders, cancelled, expenseRows, removedItems, received, creditGiven, creditNotes] = await Promise.all([
     settledOrders(range),
     prisma.order.findMany({
       where: { status: "cancelled", businessDate: { gte: range.from, lte: range.to } },
@@ -54,6 +54,7 @@ export async function salesReport(range: ReportRange, opts: { commission?: Recor
     }),
     prisma.customerTxn.aggregate({ where: { type: "received", date: { gte: range.from, lte: range.to } }, _sum: { amount: true } }),
     prisma.customerTxn.aggregate({ where: { type: "bill", date: { gte: range.from, lte: range.to } }, _sum: { amount: true } }),
+    prisma.creditNote.findMany({ where: { businessDate: { gte: range.from, lte: range.to } }, select: { total: true, taxLines: true } }),
   ]);
   const expenses = expenseRows.map((e) => ({ category: e.category, amount: round2(e._sum.amount ?? 0) })).sort((a, b) => b.amount - a.amount);
 
@@ -166,6 +167,18 @@ export async function salesReport(range: ReportRange, opts: { commission?: Recor
     staff.set(who, s);
   }
 
+  // Credit notes made in the period take their tax back (as in the GST return).
+  for (const c of creditNotes) {
+    for (const tl of JSON.parse(c.taxLines) as Array<{ kind?: string; rate: number; taxable: number; tax: number }>) {
+      const kind = tl.kind === "vat" ? "vat" : "gst";
+      const key = `${kind}:${tl.rate}`;
+      const x = taxes.get(key) ?? { kind, rate: tl.rate, taxable: 0, tax: 0 };
+      x.taxable -= tl.taxable;
+      x.tax -= tl.tax;
+      taxes.set(key, x);
+    }
+  }
+
   const feedback = orders.length
     ? await prisma.feedback.aggregate({ where: { orderId: { in: orders.map((o) => o.id) } }, _avg: { rating: true }, _count: true })
     : { _avg: { rating: null }, _count: 0 };
@@ -191,6 +204,7 @@ export async function salesReport(range: ReportRange, opts: { commission?: Recor
     categories: [...categories.values()].map(r2).sort((a, b) => b.amount - a.amount),
     taxes: [...taxes.values()].map(r2).sort((a, b) => (a.kind === b.kind ? a.rate - b.rate : a.kind === "vat" ? 1 : -1)),
     staff: [...staff.values()].map(r2).sort((a, b) => b.sales - a.sales),
+    creditNotes: { count: creditNotes.length, total: round2(creditNotes.reduce((s, c) => s + c.total, 0)) },
     expenses: { total: round2(expenses.reduce((sum, e) => sum + e.amount, 0)), byCategory: expenses },
     cancelled: {
       count: cancelled.length,

@@ -80,6 +80,7 @@ const RESTAURANT_MODELS = new Set([
   "WaitlistEntry",
   "StockTransfer",
   "BillEdit",
+  "CreditNote",
 ]);
 
 type Args = Record<string, unknown> & { where?: object; data?: unknown; create?: object };

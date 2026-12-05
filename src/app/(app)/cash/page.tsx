@@ -43,6 +43,8 @@ interface Summary {
   cashBanquet: number;
   banquet: Array<{ method: string; amount: number; count: number }>;
   cashGiftCards: number;
+  /** Cash given back on credit notes made this day. */
+  cashRefunds?: number;
   giftCards: Array<{ method: string; amount: number; count: number }>;
   openingCash: number;
   expectedCash: number;
@@ -324,7 +326,7 @@ function DayCloseTab({ date, setDate }: { date: string; setDate: (d: string) => 
   }, [date, fill, toast]);
 
   if (!s) return <Loading />;
-  const expected = Math.round(((Number(opening) || 0) + s.cashSales + s.cashReceived + s.cashBanquet + s.cashGiftCards - s.cashExpenses) * 100) / 100;
+  const expected = Math.round(((Number(opening) || 0) + s.cashSales + s.cashReceived + s.cashBanquet + s.cashGiftCards - s.cashExpenses - (s.cashRefunds ?? 0)) * 100) / 100;
   const diff = counted === "" ? null : Math.round(((Number(counted) || 0) - expected) * 100) / 100;
 
   async function close() {
@@ -400,6 +402,7 @@ function DayCloseTab({ date, setDate }: { date: string; setDate: (d: string) => 
               {s.cashBanquet !== 0 && <Row label="+ Banquet cash (advances, payments)">{formatCurrency(s.cashBanquet)}</Row>}
               {s.cashGiftCards !== 0 && <Row label="+ Gift cards sold for cash">{formatCurrency(s.cashGiftCards)}</Row>}
               <Row label="− Cash expenses">{formatCurrency(s.cashExpenses)}</Row>
+              {(s.cashRefunds ?? 0) !== 0 && <Row label="− Cash given back (credit notes)">{formatCurrency(s.cashRefunds ?? 0)}</Row>}
               <Row label="Should be in the drawer" strong>
                 {formatCurrency(expected)}
               </Row>

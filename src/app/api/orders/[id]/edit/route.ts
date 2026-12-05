@@ -45,6 +45,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const order = await loadOrder(id);
     if (order.status !== "settled") fail("Only paid bills are edited here. Change an unpaid order on the order screen.");
     if (order.complimentary) fail("This bill is complimentary: cancel it and make a new bill instead.");
+    if (order.creditedTotal > 0) fail("Money was already given back on this bill with a credit note. Make another credit note instead.");
     if (order.source === "zomato" || order.source === "swiggy") fail("Zomato / Swiggy orders are changed on the app.");
     if (order.payments.some((p) => TIED.has(p.method))) {
       fail("This bill was paid from a customer's account or a gift card. Cancel it and make a new bill instead.");

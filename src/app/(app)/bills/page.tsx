@@ -29,6 +29,7 @@ interface Row {
   cancelReason: string | null;
   /** Times prices were edited after payment. */
   editCount?: number;
+  creditedTotal?: number;
 }
 
 type Status = "all" | "running" | "settled" | "cancelled";
@@ -121,6 +122,7 @@ export default function BillsPage() {
                       <Badge variant={r.type}>{r.type === "dine_in" && r.table ? `Table ${r.table.name}` : label(r.type)}</Badge>
                       {r.source !== "counter" && <Badge variant="purple">{label(r.source)}{r.sourceRef ? ` #${r.sourceRef}` : ""}</Badge>}
                       {(r.editCount ?? 0) > 0 && <Badge variant="warning">Edited{(r.editCount ?? 0) > 1 ? ` ×${r.editCount}` : ""}</Badge>}
+                      {(r.creditedTotal ?? 0) > 0 && <Badge variant="purple">Credit note</Badge>}
                     </span>
                     <span className="block truncate text-sm text-slate-500">
                       {formatDate(r.createdAt)} {formatTime(r.settledAt ?? r.createdAt, settings.timezone)} · #{r.number} · {r.itemCount} item(s)

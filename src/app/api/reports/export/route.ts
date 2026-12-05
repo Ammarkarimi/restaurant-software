@@ -6,7 +6,7 @@ import { parseCommission, salesReport, settledOrders } from "@/lib/reports";
 import { totalsOf } from "@/lib/orders";
 import { label } from "@/lib/utils";
 import { prisma } from "@/lib/db";
-import { buildGstr1, tallyLedgers, tallyVouchers, type AccountingBill } from "@/lib/accounting";
+import { buildGstr1, tallyLedgers, tallyVouchers, type AccountingBill, type AccountingCredit } from "@/lib/accounting";
 import type { ReportRange } from "@/lib/reports";
 import { eventInclude, totalsOfEvent } from "@/lib/banquet-server";
 import type { SettingsRecord } from "@/lib/settings";
@@ -128,13 +128,34 @@ async function banquetInvoices(range: ReportRange, sacCode: string): Promise<Acc
   });
 }
 
+/** Credit notes made in the period, in the shape GSTR-1 and Tally use. */
+async function accountingCredits(range: ReportRange): Promise<AccountingCredit[]> {
+  const notes = await prisma.creditNote.findMany({ where: { businessDate: { gte: range.from, lte: range.to } }, orderBy: { number: "asc" } });
+  return notes.map((n) => ({
+    noteNumber: n.noteNumber,
+    date: n.businessDate,
+    billNumber: n.billNumber,
+    billDate: n.billDate,
+    total: n.total,
+    taxable: n.taxable,
+    tax: n.tax,
+    roundOff: n.roundOff,
+    taxLines: JSON.parse(n.taxLines),
+    refundMethod: n.refundMethod,
+    customerGstin: n.customerGstin,
+    customerName: n.customerName,
+    source: n.source,
+    taxMode: n.taxMode,
+  }));
+}
+
 /** GSTR-1 tables (CSV in the GST offline tool's layout) and Tally import files (XML). */
 async function accountingFile(type: string, range: ReportRange, settings: SettingsRecord, sp: URLSearchParams, suffix: string) {
-  const bills = await accountingBills(range, settings.sacCode);
+  const [bills, credits] = await Promise.all([accountingBills(range, settings.sacCode), accountingCredits(range)]);
   if (type.startsWith("tally")) {
     const company = (sp.get("company") || settings.legalName || settings.restaurantName).slice(0, 100);
     const gst = settings.taxMode === "gst";
-    const body = type === "tally-ledgers" ? tallyLedgers(company, gst) : tallyVouchers(bills, { company, perBill: sp.get("per") === "bill", gst });
+    const body = type === "tally-ledgers" ? tallyLedgers(company, gst) : tallyVouchers(bills, { company, perBill: sp.get("per") === "bill", gst, credits });
     return new NextResponse(body, {
       headers: {
         "Content-Type": "application/xml; charset=utf-8",
@@ -148,9 +169,10 @@ async function accountingFile(type: string, range: ReportRange, settings: Settin
     sacCode: settings.sacCode,
     cancelled: cancelled.map((c) => c.billNumber!),
     allBillNumbers: [...bills.map((b) => b.billNumber), ...cancelled.map((c) => c.billNumber!)],
+    credits,
   });
   if (type === "gstr1-summary") return NextResponse.json({ summary: g.summary, gstin: settings.gstin, taxMode: settings.taxMode });
-  const table = type.slice("gstr1-".length) as "b2b" | "b2cs" | "hsn" | "docs" | "exemp" | "eco";
+  const table = type.slice("gstr1-".length) as "b2b" | "b2cs" | "hsn" | "docs" | "exemp" | "cdnr" | "eco";
   if (!(table in g) || table === ("summary" as string)) fail("Unknown GSTR-1 table");
   return csvResponse(`gstr1_${table}_${suffix}`, g[table]);
 }

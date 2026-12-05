@@ -46,6 +46,7 @@ import {
 import { api, whatsappLink } from "@/lib/client";
 import { setCarriedOrder } from "@/lib/offline-client";
 import { EditBillDialog } from "@/components/pos/edit-bill-dialog";
+import { CreditNoteDialog, CreditNotesList } from "@/components/pos/credit-note-dialog";
 import { normalizePhone } from "@/lib/phone";
 import { calculateBill } from "@/lib/billing";
 import { addonText, addonsTotal, groupsForItem, parseVariants, type ChosenAddon } from "@/lib/menu";
@@ -86,6 +87,7 @@ type Dialog =
   | { kind: "pay" }
   | { kind: "repay" }
   | { kind: "editBill" }
+  | { kind: "creditNote" }
   | { kind: "service" }
   | { kind: "more" }
   | { kind: "rider" }
@@ -1097,6 +1099,12 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
           <div className="mt-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
             Paid {order.payments.map((p) => `${label(p.method)} ${formatCurrency(p.amount)}`).join(" + ") || "(nothing to pay)"}
             {order.billNumber && <> · Bill <b>{order.billNumber}</b></>}
+            {order.creditedTotal > 0 && (
+              <span className="mt-1 block font-semibold text-violet-800">
+                Money given back: {formatCurrency(order.creditedTotal)}
+                <CreditNotesList orderId={order.id} refresh={order.creditedTotal} />
+              </span>
+            )}
             {order.editCount > 0 && (
               <span className="mt-1 flex items-center gap-1 font-semibold text-amber-800">
                 <PencilLine className="h-4 w-4" /> Bill edited after payment{order.editCount > 1 ? ` (${order.editCount} times)` : ""}
@@ -1355,6 +1363,23 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
           }}
         />
       )}
+      {dialog?.kind === "creditNote" && order && (
+        <CreditNoteDialog
+          order={order}
+          onClose={() => setDialog(null)}
+          onDone={async (note) => {
+            setDialog(null);
+            window.open(`/print/credit-note/${note.id}?auto=1`, "_blank", "noopener");
+            try {
+              const r = await api<{ order: OrderDTO }>(`/api/orders/${order.id}`);
+              setOrder(r.order);
+            } catch {
+              // the note is saved; the screen refreshes on its next load
+            }
+            toast(`Credit note ${note.noteNumber}: ${formatCurrency(note.total)} given back`, "success");
+          }}
+        />
+      )}
       {dialog?.kind === "editBill" && order && (
         <EditBillDialog
           billNumber={order.billNumber}
@@ -1460,7 +1485,12 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
                 <Wallet className="h-4 w-4" /> Change payment mode
               </Button>
             )}
-            {order?.status === "settled" && isAdmin && !order.complimentary && order.source !== "zomato" && order.source !== "swiggy" && !order.payments.some((p) => p.method === "account" || p.method === "gift_card") && activeItems.length > 0 && (
+            {order?.status === "settled" && isAdmin && !order.complimentary && order.creditedTotal < order.totals.total - 0.005 && (
+              <Button variant="outline" className="justify-start" onClick={() => setDialog({ kind: "creditNote" })}>
+                <ReceiptText className="h-4 w-4" /> Credit note / give money back
+              </Button>
+            )}
+            {order?.status === "settled" && isAdmin && !order.complimentary && !order.creditedTotal && order.source !== "zomato" && order.source !== "swiggy" && !order.payments.some((p) => p.method === "account" || p.method === "gift_card") && activeItems.length > 0 && (
               <Button variant="outline" className="justify-start" onClick={() => setDialog({ kind: "editBill" })}>
                 <PencilLine className="h-4 w-4" /> Edit this paid bill
               </Button>

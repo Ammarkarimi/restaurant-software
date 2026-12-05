@@ -28,6 +28,7 @@ model Restaurant {
   banquetSeq           Int                   @default(0) // last banquet booking number handed out
   banquetInvoiceSeq    Int                   @default(0) // last banquet invoice number handed out (BQ-1, BQ-2…)
   transferSeq          Int                   @default(0) // last stock transfer number handed out
+  creditSeq            Int                   @default(0) // last credit note number handed out (SGCN1, SGCN2…)
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
   staff                Staff[]
@@ -37,6 +38,7 @@ model Restaurant {
   menuItems            MenuItem[]
   orders               Order[]
   billEdits            BillEdit[]
+  creditNotes          CreditNote[]
   orderItems           OrderItem[]
   payments             Payment[]
   activities           ActivityLog[]
@@ -281,6 +283,7 @@ model Order {
   deliveredAt          DateTime?
   pointsRedeemed       Float        @default(0) // loyalty points used on this bill
   pointsEarned         Float        @default(0) // loyalty points given when it was paid
+  creditedTotal        Float        @default(0) // refunded with credit notes (see CreditNote)
   editCount            Int          @default(0) // times an owner / manager changed prices after it was paid (see BillEdit)
   lastEditedAt         DateTime?
   // Tax rules copied from settings when the order is opened, so later changes
@@ -322,6 +325,7 @@ model Order {
   items                OrderItem[]
   payments             Payment[]
   billEdits            BillEdit[]
+  creditNotes          CreditNote[]
   restaurant           Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, number])
@@ -1097,5 +1101,41 @@ model BillEdit {
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@index([restaurantId, createdAt])
+  @@index([orderId])
+}
+
+// A credit note: money given back on a paid bill (some dishes, the whole bill or an amount). The bill
+// itself never changes; the note has its own number series and goes into GSTR-1 (B2CS / CDNR), Tally
+// and the day's cash.
+model CreditNote {
+  id            String     @id @default(cuid())
+  restaurantId  String
+  number        Int // counts up per restaurant
+  noteNumber    String // e.g. SGCN12
+  orderId       String
+  billNumber    String?
+  billDate      String? // the bill's business day
+  businessDate  String // the day the note was made
+  kind          String // dishes, full, amount
+  reason        String
+  refundMethod  String // cash, upi, card, other, account
+  lines         String     @default("[]") // JSON [{ "itemId", "name", "variant", "quantity", "price", "taxRate", "taxKind" }]
+  taxable       Float
+  tax           Float
+  taxLines      String     @default("[]") // JSON like a bill's tax lines
+  roundOff      Float      @default(0)
+  total         Float
+  taxMode       String
+  source        String
+  customerGstin String?
+  customerName  String?
+  staffId       String?
+  staffName     String
+  createdAt     DateTime   @default(now())
+  order         Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, number])
+  @@index([restaurantId, businessDate])
   @@index([orderId])
 }

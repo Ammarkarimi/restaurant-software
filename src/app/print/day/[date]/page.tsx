@@ -33,7 +33,7 @@ export default async function PrintDayPage({ params, searchParams }: Props) {
     </div>
   );
   const rule = <div className="my-1 border-t border-dashed border-black" />;
-  const expected = s.close ? s.close.openingCash + s.cashSales + s.cashReceived + s.cashBanquet + s.cashGiftCards - s.cashExpenses : s.expectedCash;
+  const expected = s.close ? s.close.openingCash + s.cashSales + s.cashReceived + s.cashBanquet + s.cashGiftCards - s.cashExpenses - s.cashRefunds : s.expectedCash;
 
   return (
     <div className="min-h-screen bg-slate-100 print:bg-white">
@@ -99,6 +99,7 @@ export default async function PrintDayPage({ params, searchParams }: Props) {
           {s.cashBanquet !== 0 && <Line l="+ Banquet cash" v={formatAmount(s.cashBanquet)} />}
           {s.cashGiftCards !== 0 && <Line l="+ Gift cards sold (cash)" v={formatAmount(s.cashGiftCards)} />}
           <Line l="- Cash expenses" v={formatAmount(s.cashExpenses)} />
+          {s.cashRefunds !== 0 && <Line l="- Cash given back (credit notes)" v={formatAmount(s.cashRefunds)} />}
           <Line l="Expected" v={formatAmount(expected)} bold />
           {s.close ? (
             <>

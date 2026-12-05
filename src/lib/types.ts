@@ -197,6 +197,8 @@ export interface OrderDTO {
   pointsEarned: number;
   /** Times an owner / manager changed prices after it was paid. */
   editCount: number;
+  /** Given back with credit notes. */
+  creditedTotal: number;
   lastEditedAt: string | null;
   shareToken: string | null;
   trackToken: string | null;
