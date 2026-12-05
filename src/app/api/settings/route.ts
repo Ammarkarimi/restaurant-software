@@ -100,6 +100,7 @@ const schema = z
     urbanpiperApiKey: z.string().trim().max(200).nullable(),
     pincode: z.string().trim().regex(/^$|^\d{6}$/, "PIN code has 6 digits").nullable(),
     kotPrinting: z.enum(["device", "station"]),
+    lanKitchen: z.boolean(),
     einvoiceEnabled: z.boolean(),
     einvoiceMode: z.enum(["manual", "api"]),
     einvoiceApiUrl: z.string().trim().max(200).regex(/^$|^https:\/\/[\w.-]+(:\d+)?(\/[\w./-]*)?$/, "The API address starts with https://").nullable(),

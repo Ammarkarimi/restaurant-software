@@ -269,6 +269,7 @@ export interface SettingsDTO {
   razorpayKeyId: string | null;
   razorpayConnected: boolean;
   kotPrinting: string;
+  lanKitchen: boolean;
   einvoiceEnabled: boolean;
   einvoiceMode: string;
   einvoiceApiUrl: string | null;

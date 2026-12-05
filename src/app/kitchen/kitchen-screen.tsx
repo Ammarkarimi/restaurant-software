@@ -9,6 +9,86 @@ import { ding } from "@/lib/ding";
 import { cn, label } from "@/lib/utils";
 import { addonText } from "@/lib/menu";
 import type { CategoryDTO, KitchenTicket } from "@/lib/types";
+import { LanLink, type LanKot } from "@/lib/lan-link";
+
+const LAN_KEY = "kitchen:offline-tickets";
+
+/**
+ * Kitchen tickets from offline billing, sent over the local-network kitchen link while the internet
+ * is down. Kept on this screen (and this device) until the cook taps Done.
+ */
+function OfflineTickets({ sound, timezone }: { sound: boolean; timezone: string }) {
+  const [list, setList] = useState<Array<LanKot & { at: number }>>([]);
+  const [linked, setLinked] = useState(0);
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
+  useEffect(() => {
+    try {
+      setList(JSON.parse(localStorage.getItem(LAN_KEY) || "[]"));
+    } catch {
+      // nothing saved
+    }
+    const keep = (next: Array<LanKot & { at: number }>) => {
+      try {
+        localStorage.setItem(LAN_KEY, JSON.stringify(next.slice(0, 50)));
+      } catch {
+        // storage full: kept on screen only
+      }
+      return next;
+    };
+    const link = new LanLink(
+      "kitchen",
+      (kot) => {
+        setList((l) => (l.some((x) => x.id === kot.id) ? l : keep([{ ...kot, at: Date.now() }, ...l])));
+        if (soundRef.current) ding();
+      },
+      () => setLinked(link.connected())
+    );
+    link.start();
+    const t = setInterval(() => setLinked(link.connected()), 5000);
+    return () => {
+      clearInterval(t);
+      link.stop();
+    };
+  }, []);
+  const done = (id: string) =>
+    setList((l) => {
+      const next = l.filter((x) => x.id !== id);
+      try {
+        localStorage.setItem(LAN_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  if (!list.length) return linked ? <p className="px-4 pt-2 text-xs text-slate-500">Linked to {linked} counter{linked === 1 ? "" : "s"} over Wi-Fi — kitchen tickets still arrive if the internet goes down.</p> : null;
+  return (
+    <section className="border-b border-amber-700 bg-amber-950/60 px-4 py-3">
+      <p className="mb-2 font-semibold text-amber-200">Offline orders (sent from the counter while the internet was down)</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {list.map((k) => (
+          <article key={k.id} className="rounded-lg border border-amber-600 bg-slate-900 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-lg font-bold">{k.label}</span>
+              <span className="text-sm text-slate-400">{new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: timezone }).format(new Date(k.time))}</span>
+            </div>
+            <ul className="my-2 space-y-1">
+              {k.lines.map((l, i) => (
+                <li key={i} className="text-base">
+                  <b>{l.quantity} ×</b> {l.name}
+                  {l.variant ? ` (${l.variant})` : ""}
+                </li>
+              ))}
+            </ul>
+            <button onClick={() => done(k.id)} className="w-full rounded-md bg-emerald-600 py-2 font-semibold text-white">
+              Done
+            </button>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 const SOUND_KEY = "kitchen:sound";
 const STATION_KEY = "kitchen:station";
@@ -264,6 +344,8 @@ export function KitchenScreen({
           </button>
         )}
       </header>
+
+      <OfflineTickets sound={sound} timezone={timezone} />
 
       {stations.length > 0 && (
         <div className="flex flex-wrap gap-2 border-b border-slate-800 px-4 py-2">

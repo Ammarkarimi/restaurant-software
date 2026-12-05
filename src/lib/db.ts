@@ -84,6 +84,8 @@ const RESTAURANT_MODELS = new Set([
   "EInvoice",
   "PrintJob",
   "PrintStation",
+  "LanPeer",
+  "LanSignal",
 ]);
 
 type Args = Record<string, unknown> & { where?: object; data?: unknown; create?: object };

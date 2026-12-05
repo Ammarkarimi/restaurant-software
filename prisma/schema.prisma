@@ -38,6 +38,8 @@ model Restaurant {
   menuItems            MenuItem[]
   orders               Order[]
   billEdits            BillEdit[]
+  lanPeers             LanPeer[]
+  lanSignals           LanSignal[]
   printJobs            PrintJob[]
   printStations        PrintStation[]
   einvoices            EInvoice[]
@@ -190,6 +192,7 @@ model RestaurantSettings {
   displayAt             DateTime?
   updatedAt             DateTime   @updatedAt
   kotPrinting           String     @default("device") // device = the device that sends a KOT prints it; station = the kitchen printer station prints it
+  lanKitchen            Boolean    @default(false) // keep kitchen screens / printer stations linked over the local network, for when the internet is down
   // GST e-invoicing (IRN) for bills to registered businesses. manual = JSON upload on the e-invoice portal;
   // api = straight to the IRP with the restaurant's own e-invoice API registration.
   einvoiceEnabled       Boolean    @default(false)
@@ -1221,4 +1224,32 @@ model PrintStation {
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, deviceId])
+}
+
+// A device that takes part in the local-network kitchen link: a counter, a kitchen screen or a
+// printer station. Only used to introduce devices to each other while the internet works.
+model LanPeer {
+  id           String     @id @default(cuid())
+  restaurantId String
+  peerId       String // made by the device's browser
+  role         String // counter, kitchen, printer
+  name         String?
+  lastSeenAt   DateTime   @default(now())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, peerId])
+}
+
+// A connection offer / answer passed between two devices (deleted once picked up).
+model LanSignal {
+  id           String     @id @default(cuid())
+  restaurantId String
+  fromPeer     String
+  toPeer       String
+  kind         String // offer, answer
+  payload      String
+  createdAt    DateTime   @default(now())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, toPeer])
 }

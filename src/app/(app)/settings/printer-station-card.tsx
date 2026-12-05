@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ExternalLink, Printer } from "lucide-react";
-import { Badge, Button, Card, CardContent, CardHeader, Tip } from "@/components/ui";
+import { Badge, Button, Card, CardContent, CardHeader, Tip, Toggle } from "@/components/ui";
 import { useApp } from "@/components/app-provider";
 import { api } from "@/lib/client";
 import { cn, formatDateTime } from "@/lib/utils";
@@ -31,6 +31,19 @@ export function PrinterStationCard({ settings, onSaved }: { settings: SettingsDT
       const r = await api<{ settings: SettingsDTO }>("/api/settings", { method: "PATCH", body: { kotPrinting: mode } });
       onSaved(r.settings);
       toast(mode === "station" ? "Kitchen tickets now print at the kitchen printer station" : "Kitchen tickets print on the device that sends them");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function setLan(on: boolean) {
+    setSaving(true);
+    try {
+      const r = await api<{ settings: SettingsDTO }>("/api/settings", { method: "PATCH", body: { lanKitchen: on } });
+      onSaved(r.settings);
+      toast(on ? "Kitchen link over Wi-Fi switched on — open the kitchen screens and printer stations again once" : "Kitchen link over Wi-Fi switched off");
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -87,6 +100,14 @@ export function PrinterStationCard({ settings, onSaved }: { settings: SettingsDT
               ))}
             </ul>
           )}
+        </div>
+        <div className="rounded-md border border-slate-200 p-3">
+          <Toggle
+            checked={settings.lanKitchen}
+            onChange={setLan}
+            label="Keep the kitchen working when the internet is down"
+            description="Counters link straight to the kitchen screens and printer stations over your Wi-Fi. In offline billing, “Print KOT” then still shows on the kitchen screen and prints at the kitchen printer. Needs the Wi-Fi router on power (UPS), and the devices opened once while the internet works."
+          />
         </div>
         <a href="/print-station" target="_blank" rel="noopener noreferrer">
           <Button variant="outline">

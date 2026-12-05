@@ -11,6 +11,7 @@ import { getBootstrap, getDone, getQueue, getReturnTo, nextOfflineBillNumber, re
 import { todayKey } from "@/lib/dates";
 import { taxRowsFor } from "@/lib/billing";
 import { cn } from "@/lib/utils";
+import { printSlip, slipDocument } from "@/lib/slip-html";
 
 type Line = { key: string; item: OfflineMenuItem; variant: string | null; price: number; quantity: number };
 type OrderType = "dine_in" | "takeaway" | "delivery";
@@ -18,24 +19,25 @@ type OrderType = "dine_in" | "takeaway" | "delivery";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 function printHtml(body: string, widthMm = 72) {
-  const f = document.createElement("iframe");
-  Object.assign(f.style, { position: "fixed", right: "0", bottom: "0", width: "0", height: "0", border: "0" });
-  document.body.appendChild(f);
-  const doc = f.contentDocument!;
-  doc.open();
-  doc.write(`<!doctype html><html><head><meta charset="utf-8"><style>
-    @page { margin: 0; }
-    body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #000; width: ${widthMm - 2}mm; margin: 0 auto; padding: 0 1mm; }
-    h1 { font-size: 15px; margin: 0; text-align: center; } .c { text-align: center; } .r { text-align: right; }
-    table { width: 100%; border-collapse: collapse; } td { padding: 1px 0; vertical-align: top; }
-    hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; } .b { font-weight: bold; } .big { font-size: 15px; }
-  </style></head><body>${body}</body></html>`);
-  doc.close();
-  setTimeout(() => {
-    f.contentWindow?.focus();
-    f.contentWindow?.print();
-    setTimeout(() => f.remove(), 30_000);
-  }, 50);
+  printSlip(slipDocument(body, widthMm));
+}
+
+/** Asks the app page around offline billing (when it opened as an overlay) and waits for its answer. */
+function askParent<T>(message: Record<string, unknown>, ms = 1500): Promise<T | null> {
+  if (window.parent === window) return Promise.resolve(null);
+  const id = Math.random().toString(36).slice(2);
+  return new Promise((resolve) => {
+    const done = (v: T | null) => {
+      window.removeEventListener("message", on);
+      resolve(v);
+    };
+    const on = (e: MessageEvent) => {
+      if (e.origin === window.location.origin && e.data?.replyTo === id) done(e.data as T);
+    };
+    window.addEventListener("message", on);
+    window.parent.postMessage({ ...message, id }, window.location.origin);
+    setTimeout(() => done(null), ms);
+  });
 }
 
 function money(n: number, currency: string) {
@@ -165,7 +167,9 @@ export default function OfflineBillingPage() {
       clearInterval(t);
       await syncOfflineBills();
       setReturnTo(null);
-      window.location.href = returnTo;
+      // Opened as an overlay on an app page: hand back to that page; otherwise go back to it.
+      if (window.parent !== window) window.parent.postMessage({ type: "offline-done" }, window.location.origin);
+      else window.location.href = returnTo;
     }, 1000);
     return () => clearInterval(t);
   }, [online, returnTo, busy]);
@@ -209,6 +213,28 @@ export default function OfflineBillingPage() {
     const key = `${item.id}|${variant?.name ?? ""}`;
     setLines((ls) => (ls.some((l) => l.key === key) ? ls.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l)) : [...ls, { key, item, variant: variant?.name ?? null, price: variant?.price ?? item.price, quantity: 1 }]));
     setPick(null);
+  }
+
+  /**
+   * The kitchen ticket: sent over the local-network kitchen link when this screen has one (kitchen
+   * screens show it, a kitchen printer station prints it); printed here when no kitchen printer got it.
+   */
+  async function printKot() {
+    if (!boot || !lines.length) return;
+    const body = kotHtml(boot, lines, label);
+    const html = slipDocument(body, boot.restaurant.printWidthMm);
+    const kot = {
+      type: "kot",
+      id: `k_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      label,
+      time: new Date().toISOString(),
+      lines: lines.map((l) => ({ quantity: l.quantity, name: l.item.name, variant: l.variant })),
+      html,
+    };
+    const sent = await askParent<{ kitchens: number; printers: number }>({ type: "lan-kot", kot });
+    if (!sent?.printers) printSlip(html);
+    const where = [sent?.printers ? `the kitchen printer${sent.printers > 1 ? "s" : ""}` : "this printer", sent?.kitchens ? `the kitchen screen${sent.kitchens > 1 ? "s" : ""}` : null].filter(Boolean).join(" and ");
+    setMessage(`KOT for ${label} sent to ${where}.`);
   }
 
   function pay(method: "cash" | "upi" | "card") {
@@ -358,7 +384,7 @@ export default function OfflineBillingPage() {
               </div>
             )}
             <div className="mt-3 grid gap-2">
-              <button disabled={!lines.length} onClick={() => printHtml(kotHtml(boot, lines, label), boot.restaurant.printWidthMm)} className="flex items-center justify-center gap-2 rounded-md px-4 py-2 font-semibold ring-1 ring-slate-300 disabled:opacity-40">
+              <button disabled={!lines.length} onClick={printKot} className="flex items-center justify-center gap-2 rounded-md px-4 py-2 font-semibold ring-1 ring-slate-300 disabled:opacity-40">
                 <Printer className="h-4 w-4" /> Print KOT
               </button>
               <div className="grid grid-cols-3 gap-2">

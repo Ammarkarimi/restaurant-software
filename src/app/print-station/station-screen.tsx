@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, CloudOff, Printer, Settings2 } from "lucide-react";
 import { Button, Field, Input, Tip, Toggle } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { LanLink } from "@/lib/lan-link";
+import { printSlip } from "@/lib/slip-html";
 
 interface Config {
   deviceId: string;
@@ -140,6 +142,29 @@ export function StationScreen({ restaurantName, kitchenStations, mode, canPrintB
     };
   }, [cfg?.running, tick]);
 
+  // The local-network kitchen link: a station printing the main kitchen also prints kitchen tickets
+  // sent over Wi-Fi from offline billing while the internet is down.
+  const [linked, setLinked] = useState(0);
+  const printsMain = Boolean(cfg?.running && cfg.stations.includes(""));
+  useEffect(() => {
+    if (!printsMain) return;
+    const link = new LanLink(
+      "printer",
+      (kot) => {
+        printSlip(kot.html);
+        setLog((l) => [{ id: kot.id, at: Date.now(), label: `Offline KOT · ${kot.label}` }, ...l].slice(0, 40));
+      },
+      () => setLinked(link.connected()),
+      cfg?.name
+    );
+    link.start();
+    const t = setInterval(() => setLinked(link.connected()), 5000);
+    return () => {
+      clearInterval(t);
+      link.stop();
+    };
+  }, [printsMain, cfg?.name]);
+
   if (!cfg) return null;
   const options = ["", ...kitchenStations];
 
@@ -208,6 +233,7 @@ export function StationScreen({ restaurantName, kitchenStations, mode, canPrintB
         {printing && <p className="rounded-md bg-amber-50 px-4 py-2 font-semibold text-amber-900">Printing {printing}…</p>}
         <p className="text-sm text-slate-500" suppressHydrationWarning>
           Checks for new tickets every 3 seconds{lastCheck ? ` · last check ${new Date(lastCheck).toLocaleTimeString()}` : ""}.
+          {linked > 0 && ` Linked to ${linked} counter${linked === 1 ? "" : "s"} over Wi-Fi: offline kitchen tickets print here too.`}
         </p>
         <ul className="divide-y divide-slate-100 rounded-md border border-slate-200 bg-white">
           {log.length === 0 ? (
