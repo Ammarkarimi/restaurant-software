@@ -21,6 +21,7 @@ const TABS: Tab[] = ["restaurant", "tax", "bill", "loyalty", "qr", "online", "ki
 import { SaveBar, useSettingsForm } from "./form";
 import { AlertsTab } from "./alerts-tab";
 import { IntegrationsTab } from "./integrations-tab";
+import { PrinterStationCard } from "./printer-station-card";
 
 const TIMEZONES = ["Asia/Kolkata", "Asia/Dubai", "Asia/Kathmandu", "Asia/Dhaka", "Asia/Colombo", "Asia/Singapore", "Europe/London", "America/New_York", "Australia/Sydney"];
 
@@ -240,6 +241,7 @@ function KitchenTab({ settings, onSaved }: { settings: SettingsDTO; onSaved: (s:
   }
   return (
     <div className="space-y-6">
+      <PrinterStationCard settings={settings} onSaved={onSaved} />
       <Card>
         <CardHeader
           title="Kitchen stations"

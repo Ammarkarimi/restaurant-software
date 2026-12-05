@@ -96,6 +96,7 @@ type Dialog =
   | null;
 
 const AUTO_KOT_KEY = "pos:auto-print-kot";
+const BILL_STATION_KEY = "pos:bill-to-station";
 const NEW_RIDER = "__new_rider__";
 
 /** Adds a delivery rider from the order screen, so nobody has to leave the order for Settings. */
@@ -180,6 +181,21 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
   const [error, setError] = useState("");
   const [mobileTab, setMobileTab] = useState<"menu" | "order">("menu");
   const [autoKot, setAutoKot] = useState(true);
+  // Kitchen printer stations (Settings → Kitchen): whether one is open to print KOTs / bills.
+  const [printing, setPrinting] = useState<{ mode: string; kitchenOnline: boolean; billOnline: boolean } | null>(null);
+  const [billToStation, setBillToStation] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem(BILL_STATION_KEY) === "on";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const load = () => api<{ mode: string; kitchenOnline: boolean; billOnline: boolean }>("/api/print-jobs").then(setPrinting, () => undefined);
+    load();
+    const t = setInterval(load, 30_000);
+    return () => clearInterval(t);
+  }, []);
   const [draftCustomer, setDraftCustomer] = useState<CustomerForm>({ customerName: "", customerPhone: "", customerAddress: "", customerGstin: "", guests: "", notes: "", source: "counter", sourceRef: "" });
   const [known, setKnown] = useState<CustomerLookup | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -450,12 +466,18 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
 
   async function sendToKitchen() {
     if (newCount === 0) return toast("Add items first", "info");
-    const win = autoKot ? openPrintWindow() : null;
+    // A kitchen printer station that is open prints the ticket; otherwise this device does.
+    const station = printing?.mode === "station" && printing.kitchenOnline;
+    const win = autoKot && !station ? openPrintWindow() : null;
     const r = await run("kot", () => saveCart(true), win);
     if (!r) return;
     if (r.kotNumber) {
-      toast(`Sent to kitchen · KOT ${r.kotNumber}`);
-      if (autoKot) showPrint(win, `/print/kot/${r.order.id}?kot=${r.kotNumber}&auto=1`);
+      toast(station ? `Sent to kitchen · KOT ${r.kotNumber} — printing in the kitchen` : `Sent to kitchen · KOT ${r.kotNumber}`);
+      if (autoKot && !station) {
+        showPrint(win, `/print/kot/${r.order.id}?kot=${r.kotNumber}&auto=1`);
+        // Printed here: the kitchen station must not print it again when it opens.
+        if (printing?.mode === "station") api("/api/print-jobs", { body: { action: "printed-here", orderId: r.order.id, kotNumber: r.kotNumber } }).catch(() => undefined);
+      }
     } else win?.close();
     if (orderType === "dine_in") router.push("/");
     else showSavedOrder(r.order.id);
@@ -471,7 +493,8 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
 
   async function printBill() {
     if (activeItems.length + cart.length === 0) return toast("Add items first", "info");
-    const win = openPrintWindow();
+    const toStation = billToStation && Boolean(printing?.billOnline);
+    const win = toStation ? null : openPrintWindow();
     const r = await run(
       "bill",
       async () => {
@@ -482,7 +505,15 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
     );
     if (!r) return;
     setOrder(r.order);
-    showPrint(win, `/print/bill/${r.order.id}?auto=1`);
+    if (toStation) {
+      try {
+        await api("/api/print-jobs", { body: { action: "bill", orderId: r.order.id } });
+        toast(`Bill ${r.order.billNumber} sent to the counter printer`);
+      } catch (e) {
+        toast((e as Error).message, "error");
+        showPrint(null, `/print/bill/${r.order.id}?auto=1`);
+      }
+    } else showPrint(win, `/print/bill/${r.order.id}?auto=1`);
     if (r.kotNumber) toast(`New items were sent to the kitchen as KOT ${r.kotNumber}`, "info");
     showSavedOrder(r.order.id);
   }
@@ -1518,6 +1549,25 @@ export function PosScreen({ orderId, newOrder }: { orderId?: string; newOrder?: 
                 className="h-4 w-4 accent-primary-600"
               />
               Print kitchen ticket when sending (this device)
+            </label>
+            <label className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-4 py-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={billToStation}
+                onChange={(e) => {
+                  setBillToStation(e.target.checked);
+                  try {
+                    localStorage.setItem(BILL_STATION_KEY, e.target.checked ? "on" : "off");
+                  } catch {
+                    // private mode: the choice lasts until the page closes
+                  }
+                }}
+                className="h-4 w-4 accent-primary-600"
+              />
+              <span>
+                Send bills to the counter printer station (this device)
+                {billToStation && !printing?.billOnline && <span className="block text-xs text-amber-700">No station prints bills right now: bills print here.</span>}
+              </span>
             </label>
             <label className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-4 py-2.5 text-sm">
               <input

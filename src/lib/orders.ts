@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { currentRestaurantId, prisma, type Db } from "./db";
 import { fail } from "./api";
+import { queueKotJobs } from "./print-jobs";
 import { calculateBill, paidAmount, round2, type BillCharge, type BillRules } from "./billing";
 import { addonText, addonsTotal, chooseAddons, groupsForItem, parseList } from "./menu";
 import { activeLists, menuPrice } from "./pricing";
@@ -226,6 +227,8 @@ export async function sendUnsentToKitchen(db: Db, orderId: string): Promise<numb
     where: { orderId, status: "active", kotNumber: null },
     data: { kotNumber, sentAt: new Date() },
   });
+  // With a kitchen printer station, the ticket is printed there (Settings → Kitchen).
+  await queueKotJobs(db, orderId, kotNumber);
   return kotNumber;
 }
 

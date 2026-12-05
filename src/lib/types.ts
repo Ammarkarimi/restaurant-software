@@ -268,6 +268,7 @@ export interface SettingsDTO {
   dailyReportSentFor: string | null;
   razorpayKeyId: string | null;
   razorpayConnected: boolean;
+  kotPrinting: string;
   einvoiceEnabled: boolean;
   einvoiceMode: string;
   einvoiceApiUrl: string | null;

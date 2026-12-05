@@ -314,6 +314,13 @@ export default async function HelpPage() {
         <CardHeader title="Printing tips" />
         <CardContent className="space-y-2 text-sm text-slate-700">
           <p>Bills and kitchen tickets open in a small window and the print dialog appears by itself. Choose your thermal printer and set margins to “None”.</p>
+          <p>
+            <b>Kitchen printer station:</b> so that orders from captains&apos; phones and every till print in the kitchen by themselves, choose “At the kitchen printer station”
+            in Settings → Kitchen. On the computer next to the kitchen printer, sign in, open <b>/print-station</b>, tick what it prints (main kitchen, a station such as
+            Tandoor, or bills sent from phones) and leave it open — with kiosk printing below, tickets print without any window. One computer per printer. If no station is
+            open, the device that sends the order prints the ticket, so nothing is lost. A captain&apos;s phone can send bills to the counter printer too: ⋯ → “Send bills to
+            the counter printer station”.
+          </p>
           <div id="print-without-dialog" className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
             <p className="font-semibold text-slate-900">Print straight to the printer, without the print window (Windows)</p>
             <ol className="list-decimal space-y-1.5 pl-5">

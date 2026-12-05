@@ -38,6 +38,8 @@ model Restaurant {
   menuItems            MenuItem[]
   orders               Order[]
   billEdits            BillEdit[]
+  printJobs            PrintJob[]
+  printStations        PrintStation[]
   einvoices            EInvoice[]
   creditNotes          CreditNote[]
   orderItems           OrderItem[]
@@ -187,6 +189,7 @@ model RestaurantSettings {
   displayOrderId        String?
   displayAt             DateTime?
   updatedAt             DateTime   @updatedAt
+  kotPrinting           String     @default("device") // device = the device that sends a KOT prints it; station = the kitchen printer station prints it
   // GST e-invoicing (IRN) for bills to registered businesses. manual = JSON upload on the e-invoice portal;
   // api = straight to the IRP with the restaurant's own e-invoice API registration.
   einvoiceEnabled       Boolean    @default(false)
@@ -1184,4 +1187,38 @@ model EInvoice {
   @@unique([restaurantId, docType, docNumber])
   @@index([orderId])
   @@index([creditNoteId])
+}
+
+// Something to print at a printer station (/print-station): a kitchen ticket for one kitchen station,
+// or a bill sent from a phone to the counter printer.
+model PrintJob {
+  id            String     @id @default(cuid())
+  restaurantId  String
+  kind          String // kot, bill
+  orderId       String
+  kotNumber     Int?
+  station       String? // kitchen station name; null = the main kitchen
+  createdByName String?
+  createdAt     DateTime   @default(now())
+  claimedAt     DateTime?
+  claimedBy     String? // the printer station that took it
+  printedAt     DateTime?
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, printedAt, createdAt])
+  @@index([orderId])
+}
+
+// A computer next to a printer with /print-station open. It checks in every few seconds.
+model PrintStation {
+  id           String     @id @default(cuid())
+  restaurantId String
+  deviceId     String // made by the station's browser and kept there
+  name         String
+  stations     String     @default("[]") // JSON: kitchen stations it prints ("" = main kitchen)
+  bills        Boolean    @default(false) // also prints bills sent from phones
+  lastSeenAt   DateTime   @default(now())
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, deviceId])
 }
