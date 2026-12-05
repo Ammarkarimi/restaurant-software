@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { KeyRound, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { Download, KeyRound, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, EmptyState, Field, Input, Loading, Modal, PageHeader, Select, Tabs, Tip, Toggle } from "@/components/ui";
 import { useApp } from "@/components/app-provider";
 import { BillSummary } from "@/components/pos/bill-summary";
@@ -86,6 +86,17 @@ function RestaurantTab({ settings, onSaved }: { settings: SettingsDTO; onSaved: 
         </CardContent>
       </Card>
       <SaveBar saving={saving} changed={changed} onSave={save} />
+      <Card>
+        <CardHeader title="Backup: download all my data" description="Every bill, customer, dish, stock entry, expense and more — CSV files that open in Excel, and one complete JSON copy. Passwords and API keys are left out." />
+        <CardContent>
+          <a href="/api/backup" download>
+            <Button variant="outline">
+              <Download className="h-4 w-4" /> Download all data (ZIP)
+            </Button>
+          </a>
+          <p className="mt-2 text-sm text-slate-500">Keep it somewhere safe, for example once a month. It can take a minute for a big restaurant.</p>
+        </CardContent>
+      </Card>
     </div>
   );
 }

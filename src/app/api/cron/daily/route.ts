@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { sendMissedReports } from "@/lib/daily-report";
+import { clearOldDownloads } from "@/lib/storage";
 
 export const maxDuration = 300;
 
@@ -25,6 +26,8 @@ export async function GET(request: NextRequest) {
   for (let attempt = 1; ; attempt++) {
     try {
       const results = await sendMissedReports();
+      // Data backups people downloaded through blob storage are kept for a day only.
+      await clearOldDownloads().catch((e) => console.error("Could not clear old backups", e));
       return NextResponse.json({ sent: results.filter((r) => r.sentVia).length, checked: results.length, attempt });
     } catch (error) {
       if (!databaseWaking(error) || attempt >= 3) throw error;

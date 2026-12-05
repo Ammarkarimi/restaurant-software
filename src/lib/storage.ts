@@ -112,3 +112,23 @@ export async function deleteStoredFile(filePath: string): Promise<void> {
 export function getUploadDir(): string {
   return getLocalUploadDir();
 }
+
+/**
+ * A large file to download once (a data backup): put in blob storage under a random name, and its
+ * address returned. Null when files are kept locally (send it straight back instead). Removed by the
+ * daily job after a day.
+ */
+export async function storeTemporaryDownload(name: string, data: Uint8Array): Promise<string | null> {
+  if (getStorageDriver() !== "blob") return null;
+  const blob = await put(`backups/${randomUUID()}/${name}`, Buffer.from(data), { access: "public", contentType: "application/zip", addRandomSuffix: true });
+  return blob.downloadUrl ?? blob.url;
+}
+
+/** Removes temporary downloads older than a day. */
+export async function clearOldDownloads(): Promise<number> {
+  if (getStorageDriver() !== "blob") return 0;
+  const { list, del } = await import("@vercel/blob");
+  const old = (await list({ prefix: "backups/", limit: 1000 })).blobs.filter((b) => Date.now() - new Date(b.uploadedAt).getTime() > 24 * 3600_000);
+  if (old.length) await del(old.map((b) => b.url));
+  return old.length;
+}

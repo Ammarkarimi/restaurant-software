@@ -77,7 +77,8 @@ export function withAdmin<T>(handler: (user: SessionUser) => Promise<T>) {
   return withAuth(handler, { admin: true });
 }
 
-export function csvResponse(filename: string, rows: Array<Array<string | number | null | undefined>>) {
+/** CSV text, safe to open in Excel. */
+export function csvText(rows: Array<Array<string | number | null | undefined>>) {
   const escape = (v: string | number | null | undefined) => {
     let s = v === null || v === undefined ? "" : String(v);
     // A name like "=HYPERLINK(...)" would run as a formula in Excel: make it plain text.
@@ -85,7 +86,11 @@ export function csvResponse(filename: string, rows: Array<Array<string | number 
     if (typeof v === "string" && /^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d\s().,-]+$/.test(s)) s = `'${s}`;
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const body = rows.map((r) => r.map(escape).join(",")).join("\n");
+  return rows.map((r) => r.map(escape).join(",")).join("\n");
+}
+
+export function csvResponse(filename: string, rows: Array<Array<string | number | null | undefined>>) {
+  const body = csvText(rows);
   return new NextResponse(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
